@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.testlib/
+.venv/
+.env
+.env.*
+*.Civ6Save
+*.log
+python/logs/
+python/checkpoints/*
+!python/checkpoints/simulation/
+python/checkpoints/simulation/*
+!python/checkpoints/simulation/capital_v1.zip
+python/civbot_action.lua
+bilan_initial_T60.txt
