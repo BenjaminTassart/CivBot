@@ -52,7 +52,7 @@ class RealSeries:
         self.allow_investments=True
 
     def play(self,path,seed,role,output=None):
-        env=Civ6Env(empire=True)
+        env=Civ6Env(empire=True,horizon=STEPS)
         game=env.driver
         game.economy=self.allow_investments
         game.preset=True
@@ -63,7 +63,7 @@ class RealSeries:
         journal.write(title)
         print(title,flush=True)
         try:
-            model=empire_model(path,env,STEPS,seed)
+            model=empire_model(path,env,STEPS,seed,frozen=output is None,upgrade=output is not None)
             model.set_random_seed(seed)
             game.configure_strategy(model.preferences,seed)
             journal.write(f"Modèle de départ {path} | graine IA {seed}")
@@ -190,7 +190,7 @@ def campaign(games=256,batch=16,cycles=1,pairs=3,seed=42,offline=False,root=ROOT
         cycle+=1
         current=(seed+(cycle-1)*1009)%(2**31)
         print(f"Cycle {cycle} | référence {source}",flush=True)
-        base=empire_model(source,BasinV2Env(),STEPS,current)
+        base=empire_model(source,BasinV2Env(),STEPS,current,frozen=True)
         profile=calibrate(base,previous=previous)
         store_json(profile_path,profile)
         simulation_source=root/"candidat.zip" if bootstrap else source
@@ -236,7 +236,7 @@ def finish_cycle(series,run,current,pairs,passed,profile):
     source=root/"champion.zip"
     print(f"Écart moyen en jeu {result['delta']:+.3f} | version retenue {winner.name}",flush=True)
     # Recalibrer dès la fin du cycle, même si on ne relance pas immédiatement.
-    updated=empire_model(source,BasinV2Env(),STEPS,current)
+    updated=empire_model(source,BasinV2Env(),STEPS,current,frozen=True)
     previous=calibrate(updated,previous=profile)
     store_json(run/"calibrage_apres.json",previous)
     store_json(profile_path,previous)

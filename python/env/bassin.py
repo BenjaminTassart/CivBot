@@ -124,6 +124,7 @@ class Basin:
         return dict(turn=self.turn, action_mask=[int(i in legal) for i in range(len(EMPIRE_ITEMS))],
                     n_actions=len(EMPIRE_ITEMS), gold_per_turn=total[4], finished=self.turn>self.horizon,
                     cities=[dict(population=t.pop, food_surplus=rates[0][0]-2*t.pop,
+                                 buildings=[EMPIRE_ITEMS[i] for i in sorted(t.built) if EMPIRE_ITEMS[i].startswith("BUILDING_")],
                                  yields=dict(zip(YIELDS,rates[0])))],
                     empire=dict(villes=len(self.towns), colons=len(self.convoys),
                                 batisseurs=sum(u.crew>0 for u in self.towns),

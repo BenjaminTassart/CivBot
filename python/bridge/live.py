@@ -223,7 +223,7 @@ class LiveGame:
             # Au changement de tour, Civ VI peut publier le nouveau numéro
             # avant la croissance, les unités et les choix de production.
             if extra and (after is not None or waiting_city or founding):
-                snapshot = (turn, pop, mask, extra[0], tuple(extra[2:3]))
+                snapshot = (turn, pop, mask, extra[0], tuple(extra[2:3]), tuple(extra[4:6]))
                 if candidate != snapshot:
                     candidate = snapshot
                     time.sleep(.35)
@@ -247,6 +247,10 @@ class LiveGame:
                     data["empire"]["batisseurs"] = next((int(s.split()[1]) for s in data["details"]
                                                           if s.startswith("Batisseurs ")), 0)
                     self.can_invest = any(s.startswith("Or ") for s in data["details"])
+                if len(extra) >= 6:
+                    count, food, production, gold = map(float, extra[5].split(","))
+                    data["cities"][0].update(buildings=list(filter(None, extra[4].split(","))),
+                                             neighbors=[count, food, production, gold])
                 if self.journal:
                     self.journal.observe(data)
             return data

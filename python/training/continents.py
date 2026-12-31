@@ -54,7 +54,7 @@ def run(seed,games=256,batch=16):
     print(f"Reprise prévue depuis {sources(folder,source)[0]} | calibrage depuis {source}",flush=True)
     profile_path=ROOT/"calibrage.json"
     previous=json.loads(profile_path.read_text(encoding="utf-8")) if profile_path.exists() else None
-    model=empire_model(source,BasinV2Env(),STEPS,seed)
+    model=empire_model(source,BasinV2Env(),STEPS,seed,frozen=True)
     print("Comparaison des départs de Continents aux rapports BOT…",flush=True)
     result=calibrate(model,previous=previous)
     store_json(folder/"controle.json",result)

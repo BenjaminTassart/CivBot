@@ -18,6 +18,24 @@ Le fichier `comparaison.csv` donne les deux graines, les trois scores et leurs �
 
 Sur les [128 cartes mesurées](resultats/lot3_bassin_v2.csv), les règles obtiennent **47,198** points en moyenne, PPO **36,086** et le hasard **31,554**. PPO dépasse le hasard sur 104 cartes. Les règles dépassent PPO sur les 128. Ces résultats portent sur les stratégies complètes dans ce simulateur. Le [résumé des mesures](resultats/lot3_bassin_v2_resume.csv) identifie le champion local testé. Si le champion a changé, sa copie de référence pour cette mesure est `checkpoints/bassin_v2/continents/suivi_20261231_170923/champion.zip` sur la machine de test. Les modèles de l’empire ne sont pas inclus dans le dépôt.
 
+### Observations de la capitale et comparaison à budget égal
+
+Le format `v2` passe de 39 à 54 valeurs pour l’empire et de 21 à 36 pour la capitale seule. Les actions gardent leurs indices. Le temps écoulé et le temps restant sont des fractions de la durée demandée, à partir de la première décision, même si la fondation a lieu au tour 2. Dix indicateurs signalent les bâtiments du catalogue déjà construits. Les quatre dernières données ajoutées décrivent les cases adjacentes, avec leur nombre et les totaux de nourriture, de production et d’or. Bassin V2 et FireTuner passent par le [même encodeur](python/env/observations.py). Les deux simulateurs abstraits sans grille indiquent zéro case.
+
+Les échelles proviennent de 1 920 décisions du champion sur 32 parties de 60 tours, graines 5000 à 5031, hors des cartes de test. L’ancien plafond était atteint ou dépassé 530 fois pour la nourriture, 385 pour la production et 283 pour le surplus. Les 95ᵉ percentiles correspondants étaient 21, 19 et 7. La transformation `x / hypot(échelle, x)` maintient le signe et distingue les fortes valeurs sans les ramener toutes au même plafond.
+
+Les archives portent le champ `observation_version`. Les évaluations figées conservent le format d’origine. Une archive sans version est reconnue en `v1` uniquement si son catalogue et ses dimensions correspondent. Les formats inconnus ou incohérents sont refusés. En entraînement, la reprise d’une archive `v1` transfère les poids vers un nouveau réseau `v2`, décale les colonnes du masque et de l’empire, initialise les 15 nouvelles entrées à poids nul et réinitialise l’optimiseur. Le changement de normalisation peut modifier les décisions dès la reprise.
+
+Pour reproduire l’expérience depuis `python`, utiliser le champion du lot 3 et un dossier de sortie neuf.
+
+    python -m training.compare_observations --model checkpoints/bassin_v2/continents/suivi_20261231_170923/champion.zip --output checkpoints/lot4_repetition --games 256 --test-games 128
+
+Chaque modèle repart des mêmes poids et préférences, avec un optimiseur neuf. Il reçoit 16 lots de 16 parties sur les mêmes cartes de 60 tours, soit 15 360 pas supplémentaires par modèle, graine d’entraînement 731745. Les deux réseaux finaux sont évalués sans sélection intermédiaire sur les 128 cartes du lot 3. Les témoins hasard et règles sont communs aux deux versions. Les fichiers `ppo_v1.zip` et `ppo_v2.zip` restent dans le dossier d’expérience, à l’écart des champions.
+
+À budget égal, PPO passe de **35,706** en `v1` à **36,596** en `v2`. Le gain apparié atteint **+0,890** point, avec un intervalle à 95 % de +0,106 à +1,661. La version enrichie gagne sur 75 cartes, perd sur 52 et fait jeu égal sur une. Les règles restent devant avec 47,198 points. Le score de 36,086 du lot 3 est celui du champion avant les deux entraînements supplémentaires. L’intervalle décrit la variabilité sur les cartes pour cette paire de modèles. Une seule graine d’entraînement a été utilisée.
+
+Consulter le [résumé statistique](resultats/lot4/resume.csv), les [scores par carte](resultats/lot4/cartes.csv) et les parties d’entraînement [v1](resultats/lot4/entrainement_v1.csv) et [v2](resultats/lot4/entrainement_v2.csv). En jeu, contrôler dans le JSONL du mode 6 que `remaining_turns` descend de 60 à 0, que `cities[0].buildings` reflète les constructions et que `cities[0].neighbors` correspond à la première couronne.
+
 ### Continents · mode M
 
 Le mode **M** de `Lancer_CivBot.cmd` lance 256 simulations de 60 tours sans démarrer le jeu. Pour reproduire le premier lot avec les mêmes rapports et le même modèle, utiliser depuis `python` la commande suivante.

@@ -10,42 +10,85 @@ import torch
 from sb3_contrib import MaskablePPO
 from env.civ6_env import ITEMS, EMPIRE_ITEMS
 from env.economic_score import OBJECTIVE
+from env.observations import BASE, EXTRA, V1, V2, size
 
 
-def empire_model(path, env, steps, seed):
+def observation_version(model):
+    """Seules les dimensions historiques exactes autorisent une archive sans version."""
+    items = tuple(getattr(model, "items", ()))
+    if items not in (ITEMS, EMPIRE_ITEMS):
+        raise ValueError("Catalogue incompatible avec le transfert")
+    version = getattr(model, "observation_version", V1)
+    expected = size(version, len(items), items == EMPIRE_ITEMS)
+    if model.observation_space.shape != (expected,) or getattr(model.action_space, "n", None) != len(items):
+        raise ValueError(f"Observations ou actions incompatibles avec le format {version} "
+                         f"({expected} observations attendues).")
+    return version
+
+
+def transfer_policy(source, target):
+    """Initialiser un nouveau réseau en décalant le masque et les colonnes d'empire."""
+    old, new = observation_version(source), observation_version(target)
+    if old != new and (old, new) != (V1, V2):
+        raise ValueError(f"Transfert d'observations incompatible : {old} vers {new}")
+    state = target.policy.state_dict()
+    if state.keys() != source.policy.state_dict().keys():
+        raise ValueError("Architecture PPO incompatible avec le transfert")
+    for key, tensor in source.policy.state_dict().items():
+        dest = state[key]
+        if old != new and key in ("mlp_extractor.policy_net.0.weight", "mlp_extractor.value_net.0.weight"):
+            tensor = torch.cat((tensor[:, :BASE], tensor.new_zeros((len(tensor), EXTRA)),
+                                tensor[:, BASE:]), dim=1)
+        if tensor.ndim != dest.ndim or any(a>b for a,b in zip(tensor.shape, dest.shape)):
+            raise ValueError(f"Couche incompatible : {key}")
+        dest[tuple(slice(0,n) for n in tensor.shape)].copy_(tensor)
+    target.policy.load_state_dict(state)
+    target.num_timesteps = source.num_timesteps
+
+
+def empire_model(path, env, steps, seed, *, frozen=False, upgrade=False):
+    version = env.get_attr("observation_version")[0] if hasattr(env, "num_envs") else env.observation_version
     old = MaskablePPO.load(path, device="cpu", n_steps=steps, batch_size=steps,
                            n_envs=getattr(env, "num_envs", 1)) if path else None
-    if old and tuple(old.items) == EMPIRE_ITEMS:
+    native = observation_version(old) if old else None
+    empire = old is not None and tuple(old.items) == EMPIRE_ITEMS
+    if empire:
+        if frozen:
+            # Une référence déjà entraînée doit être évaluée avec son propre encodage.
+            env.set_observations(native)
+            version = native
+        if native != version and not upgrade:
+            raise ValueError(f"Chargement incompatible : observations {native}, environnement {version}. "
+                             "Utiliser le format d'origine pour évaluer ou transférer les poids pour entraîner.")
+    if empire and native == version:
+        old.observation_version = version
         old.set_env(env)
         if getattr(old, "objective", None) != OBJECTIVE:
             # Les rendements de référence par tour dépendent du barème.
             old.baselines = {}
             old.objective = OBJECTIVE
         return old
-    if old and tuple(old.items) != ITEMS:
-        raise ValueError("Catalogue incompatible avec le transfert")
     model = MaskablePPO("MlpPolicy", env, n_steps=steps, batch_size=steps, n_epochs=6,
                         gamma=.97, gae_lambda=.96, ent_coef=.02, learning_rate=.001,
                         seed=seed, device="cpu")
     model.items = EMPIRE_ITEMS
+    model.observation_version = version
     model.objective = OBJECTIVE
     model.preferences = {}
     model.baselines = {}
     if old:
-        # Les anciennes observations et actions sont les préfixes des nouvelles.
+        transfer_policy(old, model)
+        if empire:
+            print(f"Transfert des poids vers les observations {version}, optimiseur réinitialisé.")
+            model.preferences = old.preferences.copy()
+            if getattr(old, "objective", None) == OBJECTIVE:
+                model.baselines = old.baselines.copy()
+            return model
         with torch.no_grad():
-            state = model.policy.state_dict()
-            for key, tensor in old.policy.state_dict().items():
-                target = state[key]
-                if len(target.shape)!=len(tensor.shape) or any(a>b for a,b in zip(tensor.shape,target.shape)):
-                    raise ValueError(f"Couche incompatible : {key}")
-                target[tuple(slice(0,n) for n in tensor.shape)].copy_(tensor)
-            model.policy.load_state_dict(state)
             # L'ancien classifieur était très certain sur un catalogue beaucoup plus
             # étroit. Réduire ses logits sans perdre le classement qu'il a appris.
             model.policy.action_net.weight[:len(ITEMS)].mul_(.12)
             model.policy.action_net.bias[:len(ITEMS)].mul_(.12)
-        model.num_timesteps = old.num_timesteps
     # Une préférence initiale évite que l'élargissement du catalogue n'étouffe l'expansion.
     with torch.no_grad():
         for name, bias in (("UNIT_SETTLER", 1.8), ("UNIT_BUILDER", .85), ("DISTRICT_CAMPUS", .5)):

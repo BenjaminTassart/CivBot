@@ -12,6 +12,8 @@ from sb3_contrib import MaskablePPO
 from env.bassin_v2 import BasinV2Env
 from env.civ6_env import EMPIRE_ITEMS
 from env.economic_score import OBJECTIVE
+from env.observations import V2
+from training.strategy import observation_version
 
 
 POLICIES = ("hasard", "regles", "ppo")
@@ -53,7 +55,8 @@ def manual_choice(world, group, labels, priors):
 
 
 def episode(policy, model, seed, turns):
-    env = BasinV2Env(turns, profile={"economy": PROFILE})
+    version = observation_version(model) if policy == "ppo" else V2
+    env = BasinV2Env(turns, profile={"economy": PROFILE}, version=version)
     world = env.driver
     try:
         if policy == "hasard":
@@ -107,9 +110,10 @@ def compare(model, seed, games, turns):
     return rows
 
 
-def statistics(rows, seed):
+def statistics(rows, seed, columns=None):
     """IC percentile à 95 % par bootstrap de cartes entières, appariement conservé."""
-    columns = [*POLICIES, *(f"{a}_moins_{b}" for a, b in PAIRS)]
+    if columns is None:
+        columns = [*POLICIES, *(f"{a}_moins_{b}" for a, b in PAIRS)]
     values = np.array([[row[k] for k in columns] for row in rows])
     rng = np.random.default_rng(seed)
     means = values.mean(axis=0)
@@ -151,16 +155,17 @@ def main(argv=None):
     model = MaskablePPO.load(BytesIO(archive), device="cpu")
     if tuple(getattr(model, "items", ())) != EMPIRE_ITEMS:
         parser.error("Catalogue incompatible. Utiliser un modèle de l'empire.")
+    version = observation_version(model)
     digest = hashlib.sha256(archive).hexdigest()
     print(f"Bassin V2 | Continents {PROFILE} | {OBJECTIVE} | {args.games} cartes × {args.turns} tours "
-          f"| graine {args.seed} | PPO {args.model}", flush=True)
+          f"| graine {args.seed} | PPO {args.model} | observations {version}", flush=True)
     rows = compare(model, args.seed, args.games, args.turns)
     stats = statistics(rows, args.seed)
     for stat in stats:
         label = stat["mesure"].replace("_moins_", " - ").replace("regles", "règles").replace("ppo", "PPO")
         print(f"{label:18} {stat['moyenne']:8.3f}   IC 95 % [{stat['ic95_bas']:.3f}, {stat['ic95_haut']:.3f}]")
         stat.update(cartes=args.games, tours=args.turns, graine=args.seed, profil=PROFILE,
-                    objectif=OBJECTIVE, modele=args.model.name, sha256=digest)
+                    objectif=OBJECTIVE, modele=args.model.name, sha256=digest, observations=version)
     args.csv.parent.mkdir(parents=True, exist_ok=True)
     export(args.csv, rows)
     export(summary, stats)

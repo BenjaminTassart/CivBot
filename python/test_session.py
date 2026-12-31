@@ -183,6 +183,8 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual(rows[2]["decisions"][0]["group"], "TECH")
                 self.assertIn("UNIT_SETTLER",rows[2]["options"])
                 self.assertTrue(all(row["objective"] == "economy_v1" for row in rows))
+                self.assertTrue(all(row["observation_version"] == "v2" for row in rows))
+                self.assertEqual([row["remaining_turns"] for row in rows], list(range(60, -1, -1)))
                 self.assertEqual(scores(path,60), [row["reward"] for row in rows[1:]])
                 # T9 → T10, la production de l'empire passe de 8 à 9.
                 self.assertAlmostEqual(rows[9]["reward"], .12 + .006 * 22.85)
@@ -220,6 +222,7 @@ class SessionTest(unittest.TestCase):
             save = saves[-1]
             trained, initial = MaskablePPO.load(save), MaskablePPO.load(source)
             self.assertEqual(trained.objective, "economy_v1")
+            self.assertEqual(trained.observation_version, "v2")
             if auto:
                 self.assertGreater(trained.preferences["TECH_TECH_MINING"],0)
             self.assertEqual(trained.num_timesteps, initial.num_timesteps+60*len(saves))

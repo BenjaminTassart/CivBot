@@ -654,7 +654,29 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, 
             if tech:HasBoostBeenTriggered(t.Index) then table.insert(completed,"EUREKA_"..t.TechnologyType) end
         end
     end
+    local built = {}
+    if city.GetBuildings then
+        local buildings = city:GetBuildings()
+        for _, name in ipairs(items) do
+            local row = GameInfo.Buildings[name]
+            if row and buildings:HasBuilding(row.Index) then table.insert(built, name) end
+        end
+    end
+    -- Première couronne uniquement. Même ordre que dans BasinV2.snapshot.
+    local ring = {0, 0, 0, 0}
+    if Map and Map.GetAdjacentPlot and city.GetX and city.GetY then
+        for direction=0,5 do
+            local plot = Map.GetAdjacentPlot(city:GetX(), city:GetY(), direction)
+            if plot then
+                ring[1] = ring[1]+1
+                ring[2] = ring[2]+plot:GetYield(YieldTypes.FOOD)
+                ring[3] = ring[3]+plot:GetYield(YieldTypes.PRODUCTION)
+                ring[4] = ring[4]+plot:GetYield(YieldTypes.GOLD)
+            end
+        end
+    end
     return table.concat(values,",").."|"..table.concat(mask,",").."|"..table.concat(empire,",").."|"..table.concat(completed,",").."|"..(plan and plan.name or "").."|"..table.concat(details,";")
+        .."|"..table.concat(built,",").."|"..table.concat(ring,",")
 end
 
 

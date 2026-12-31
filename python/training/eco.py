@@ -32,6 +32,9 @@ def latest_source():
 
 
 class Batch(BaseCallback):
+    columns = ("partie", "score", "villes", "production", "science", "culture",
+               "choix_secondaires", "graine_monde", "depart", "objectif")
+
     def __init__(self,writer):
         super().__init__()
         self.writer=writer
@@ -76,6 +79,7 @@ def evaluate(model, seeds, horizon, trace=None, factory=BasinEnv, economics=None
     """Les cartes et les tirages sont appariés entre deux versions."""
     envs=[factory(horizon) for _ in seeds]
     for e in envs:
+        e.set_observations(model.observation_version)
         e.driver.preferences=model.preferences
     obs=[e.reset(seed=s)[0] for e,s in zip(envs,seeds)]
     scores=np.zeros(len(envs))
@@ -133,7 +137,7 @@ def train(games=1024,batch=16,horizon=60,seed=42,source=None,root=Path("checkpoi
             shutil.copyfile(source,initial)
     else:
         initial=source
-    model=empire_model(initial,env,horizon,seed)
+    model=empire_model(initial,env,horizon,seed,upgrade=True)
     initial_steps=model.num_timesteps
     # Réinitialiser le tirage même si l'archive source provient d'une autre série.
     model.set_random_seed(seed)
@@ -149,9 +153,10 @@ def train(games=1024,batch=16,horizon=60,seed=42,source=None,root=Path("checkpoi
     holdout=range(start+64,start+192)
     before,after={},{}
     benchmark=model
-    if incumbent is not None and source!=incumbent:
-        benchmark=empire_model(run/"reference.zip",factory(horizon),horizon,seed)
-        print(f"Comparaison au modèle validé {incumbent}",flush=True)
+    if initial is not None:
+        reference_path=run/"reference.zip" if incumbent is not None else initial
+        benchmark=empire_model(reference_path,factory(horizon),horizon,seed,frozen=True)
+        print(f"Comparaison à la référence {reference_path}",flush=True)
     reference=evaluate(benchmark,holdout,horizon,factory=factory,economics=before)
     if benchmark is not model:
         benchmark.get_env().close()
@@ -164,8 +169,7 @@ def train(games=1024,batch=16,horizon=60,seed=42,source=None,root=Path("checkpoi
     started=time.perf_counter()
     with (run/"parties.csv").open("w",encoding="utf-8-sig",newline="") as stream:
         writer=csv.writer(stream,delimiter=";")
-        writer.writerow(["partie","score","villes","production","science","culture","choix_secondaires",
-                         "graine_monde","depart","objectif"])
+        writer.writerow(Batch.columns)
         callback=Batch(writer)
         for n in range(1,games//batch+1):
             model.learn(horizon*batch,reset_num_timesteps=False,callback=callback)

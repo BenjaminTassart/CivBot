@@ -78,7 +78,7 @@ def phases(samples):
 
 
 def simulate(profile,model,seeds):
-    envs=[BasinV2Env(60,profile) for _ in seeds]
+    envs=[BasinV2Env(60,profile,version=model.observation_version) for _ in seeds]
     for e in envs:
         e.driver.preferences=model.preferences
     obs=[e.reset(seed=s)[0] for e,s in zip(envs,seeds)]

@@ -28,7 +28,7 @@ def run_episode(env, model, seed, turns):
 
 def benchmark(model):
     for name, policy in [("Hasard légal", None), ("PPO", model)]:
-        scores = [run_episode(Civ6Env(Simulation()), policy, seed, 48)
+        scores = [run_episode(Civ6Env(Simulation(), version=model.observation_version), policy, seed, 48)
                   for seed in range(1000, 1064)]
         print(f"{name} sur 64 simulations identiques entre agents, "
               f"score moyen {np.mean(scores):.3f}, écart-type {np.std(scores):.3f}")
@@ -90,7 +90,8 @@ def main():
 
 
 def run_session(args, parser, steps, replay, attempt, again, validation=None):
-    env = Civ6Env(Simulation() if args.dummy else None, empire=args.auto)
+    env = Civ6Env(Simulation() if args.dummy else None, empire=args.auto,
+                  horizon=None if args.dummy else steps)
     journal = None
     rollout = 32
     if not args.dummy:
@@ -157,11 +158,12 @@ def run_session(args, parser, steps, replay, attempt, again, validation=None):
                     path = None
         if args.auto:
             from training.strategy import empire_model
-            model = empire_model(path, env, rollout, args.seed)
+            frozen = args.eco_test or validation is not None
+            model = empire_model(path, env, rollout, args.seed, frozen=frozen, upgrade=not frozen)
             seed = (args.seed + (100000 + len(validation.scores) if validation else model.num_timesteps + attempt)) % (2**32)
             model.set_random_seed(seed)
             env.driver.configure_strategy(model.preferences, seed)
-            journal.write(f"Modèle de départ {path} | graine IA {seed}")
+            journal.write(f"Modèle de départ {path} | graine IA {seed} | observations {model.observation_version}")
             if args.eco_test:
                 journal.write("Évaluation Bassin dans Civ VI, modèle figé")
                 callback.evaluate(env, model, seed)
@@ -176,14 +178,29 @@ def run_session(args, parser, steps, replay, attempt, again, validation=None):
                     replay.reload(env.driver, journal.last["turn"])
                 return champion or path
         elif path:
+            from training.strategy import observation_version, transfer_policy
             print(f"Chargement de {path}", flush=True)
-            model = MaskablePPO.load(path, env=env, device="cpu", n_steps=rollout, batch_size=rollout)
+            model = MaskablePPO.load(path, device="cpu", n_steps=rollout, batch_size=rollout)
             if tuple(getattr(model, "items", ())) != ITEMS:
                 raise ValueError("Catalogue incompatible")
+            version = observation_version(model)
+            if args.eval:
+                env.set_observations(version)
+            if version == env.observation_version:
+                model.set_env(env)
+            else:
+                source = model
+                model = MaskablePPO("MlpPolicy", env, n_steps=rollout, batch_size=rollout,
+                                    n_epochs=6, gamma=.97, seed=args.seed, device="cpu")
+                model.items = ITEMS
+                model.observation_version = env.observation_version
+                transfer_policy(source, model)
+                print("Transfert des poids de capitale vers les observations v2, optimiseur réinitialisé.")
         else:
             model = MaskablePPO("MlpPolicy", env, n_steps=rollout, batch_size=rollout,
                                 n_epochs=6, gamma=.97, seed=args.seed, device="cpu")
             model.items = ITEMS
+        model.observation_version = env.observation_version
         model.objective = OBJECTIVE
         if args.eval:
             if args.dummy:
@@ -229,7 +246,7 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("Arrêt demandé. Les modèles des essais terminés sont conservés.")
-    except (ConnectionError, TimeoutError, RuntimeError) as exc:
+    except (ConnectionError, TimeoutError, RuntimeError, ValueError) as exc:
         parser_error = str(exc)
         raise SystemExit(f"Arrêt du bot — {parser_error}") from None
 

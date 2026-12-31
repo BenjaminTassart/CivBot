@@ -105,6 +105,23 @@ class Tests(unittest.TestCase):
             self.assertEqual(env.action_masks().nonzero()[0].tolist(), [0])
             env.step(0)
             self.assertEqual(env.state.turn,3)
+            # Lecture réelle du message Lua, y compris une direction hors carte.
+            lua.execute("""
+            GameInfo.Buildings.BUILDING_MONUMENT.Index=1
+            GameInfo.Buildings.BUILDING_GRANARY.Index=2
+            Players[0].GetBuildings=self
+            Players[0].HasBuilding=function(_,index) return index==1 end
+            Players[0].GetX=zero
+            Players[0].GetY=zero
+            YieldTypes={FOOD=1,PRODUCTION=2,GOLD=3}
+            Map={GetAdjacentPlot=function(x,y,d)
+                if d<5 then return {GetYield=function(_,index) return index end} end
+            end}
+            """)
+            city = game.read()["cities"][0]
+            self.assertEqual(city["buildings"], ["BUILDING_MONUMENT"])
+            self.assertEqual(city["neighbors"], [5,5,10,15])
+            lua.execute("Map=nil")
             lua.execute("""
             Players[2]={}
             local label={GetText=function() return response end}

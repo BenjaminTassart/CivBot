@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from env.bassin import Basin, BasinEnv, Town, PROJECTS, DISTRICTS, REQUIRES, GATES
 from env.civ6_env import Civ6Env, EMPIRE_ITEMS, YIELDS
+from env.observations import V2
 from env.valley import Valley
 from env.continents import Continents
 from env import map_rules as land
@@ -582,9 +583,17 @@ class BasinV2(Basin):
 
     def snapshot(self):
         t=self.towns[0]
+        ring=[]
+        for pos in self.valley.around(t.pos):
+            tile=self.valley.tiles.get(pos)
+            if tile is not None:
+                ring.append(land.plot(tile,t.built,self.known) if self.detailed else (*tile.yields(),0))
+        neighbors=[len(ring), *(sum(tile[i] for tile in ring) for i in range(3))]
         return dict(turn=self.turn,action_mask=[int(i in self.legal) for i in range(len(EMPIRE_ITEMS))],
                     n_actions=len(EMPIRE_ITEMS),gold_per_turn=self.totals[4],finished=self.turn>self.horizon,
                     cities=[dict(population=t.pop,food_surplus=self.rates_now[0][0]-2*t.pop,
+                                 buildings=[EMPIRE_ITEMS[i] for i in sorted(t.built) if EMPIRE_ITEMS[i].startswith("BUILDING_")],
+                                 neighbors=neighbors,
                                  yields=dict(zip(YIELDS,self.rates_now[0])))],
                     empire=dict(villes=len(self.towns),colons=sum(u.kind=="pioneer" for u in self.convoys),
                                 batisseurs=sum(t.crew>0 for t in self.towns),production=self.totals[1],
@@ -594,8 +603,8 @@ class BasinV2(Basin):
 
 
 class BasinV2Env(BasinEnv):
-    def __init__(self,horizon=60,profile=None):
-        Civ6Env.__init__(self,BasinV2(horizon,profile),empire=True)
+    def __init__(self,horizon=60,profile=None,*,version=V2):
+        Civ6Env.__init__(self,BasinV2(horizon,profile),empire=True,version=version)
 
     def step(self,action):
         result=super().step(action)
