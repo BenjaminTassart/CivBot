@@ -3,10 +3,12 @@ import csv
 import json
 import numpy as np
 from stable_baselines3.common.callbacks import BaseCallback
+from env.economic_score import OBJECTIVE, transition
 from training.strategy import update_preferences
 
 
-def scores(path, steps):
+def scores(path, steps, *, rescore=False):
+    """Relire le barème enregistré ou réévaluer un ancien essai pour une reprise hybride."""
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     # Sur un départ non constructible, la capitale peut être fondée au tour 2.
     start = rows[0]["turn"] if rows else 0
@@ -14,12 +16,18 @@ def scores(path, steps):
         raise ValueError("Rapport incomplet ou tours incohérents")
     result = []
     for before, after in zip(rows, rows[1:]):
-        if after.get("objective")=="economy_v1":
+        version = after.get("objective", "legacy")
+        if rescore:
+            result.append(transition(before, after))
+        elif version == OBJECTIVE:
             result.append(after["reward"])
-            continue
-        change = sum(after["empire"][k] - before["empire"][k]
-                     for k in ("production", "science", "culture"))
-        result.append(after["reward"] + np.clip(change * .05, -.5, .5))
+        elif version == "legacy":
+            # Seuls les anciens rapports contiennent une récompense avant correction.
+            change = sum(after["empire"][k] - before["empire"][k]
+                         for k in ("production", "science", "culture"))
+            result.append(after["reward"] + np.clip(change * .05, -.5, .5))
+        else:
+            raise ValueError(f"Barème de récompense inconnu : {version}")
     if not np.isfinite(result).all():
         raise ValueError("Score non valide")
     return result
@@ -41,7 +49,7 @@ class Report(BaseCallback):
 
     def begin(self, items):
         self.items = items
-        self.record()
+        self.record(objective=OBJECTIVE)
 
     def transition(self, info, action, mask):
         options = [name for name,allowed in zip(self.items,mask) if allowed]
@@ -49,13 +57,13 @@ class Report(BaseCallback):
         self.decisions.append(info["decisions"])
         self.record(from_turn=info["turn"] - 1, choice=self.items[action], options=options,
                     decisions=info["decisions"], order=info["action"], reward=info["reward"],
-                    objective=info.get("objective","legacy"))
+                    objective=info["objective"])
 
     def finish(self):
         rewards = scores(self.path, self.steps)
         self.score = float(sum(rewards))
         self.other_choices = sum(map(len,self.decisions))
-        self.journal.write(f"Rapport traité {self.path} | score ajusté {self.score:.3f} | "
+        self.journal.write(f"Rapport traité {self.path} | score {OBJECTIVE} {self.score:.3f} | "
                            f"choix capitale {self.capital_choices} | autres choix {self.other_choices}")
         return rewards
 
@@ -78,10 +86,6 @@ class Report(BaseCallback):
         if self.n_calls == self.steps:
             rewards = self.finish()
             update_preferences(self.model,self.decisions,rewards)
-            # SB3 ajoute la dernière transition juste après ce rappel, puis calcule
-            # les avantages sur la collecte complète avec les poids d'origine.
-            self.model.rollout_buffer.rewards[:-1, 0] = rewards[:-1]
-            self.locals["rewards"][0] = rewards[-1]
             print(f"Rapport traité {self.path.resolve()} | entraînement en cours…")
         return True
 
@@ -92,7 +96,8 @@ class Report(BaseCallback):
                    **{k: final["empire"][k] for k in ("villes", "production", "science", "culture")},
                    rapport=self.path.name, modele=model.name,
                    phase="validation" if validation else "apprentissage",
-                   choix_capitale=self.capital_choices, autres_choix=self.other_choices)
+                   choix_capitale=self.capital_choices, autres_choix=self.other_choices,
+                   objectif=OBJECTIVE)
         with path.open("a", encoding="utf-8-sig", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(row), delimiter=";")
             if stream.tell() == 0:

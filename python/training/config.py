@@ -50,51 +50,6 @@ ESTIMATED_N_ACTIONS = 1 + ESTIMATED_N_BUILDINGS + ESTIMATED_N_DISTRICTS + ESTIMA
 
 
 # ============================================================
-# Reward Shaping — Phases A/B/C
-# ============================================================
-
-# Triggers : civics qui déclenchent les transitions de phase
-PHASE_B_TRIGGER_CIVIC = "CIVIC_FEUDALISM"     # Féodalité → transition vers production
-PHASE_C_TRIGGER_CIVIC = "CIVIC_GUILDS"        # Guildes → industrialisation complète
-
-# Poids des récompenses par phase
-# Format : {yield_name: weight}
-REWARD_WEIGHTS = {
-    "phase_A": {
-        "delta_food":       1.0,
-        "delta_culture":    0.8,
-        "delta_production": 0.1,
-        "delta_science":    0.2,
-        "delta_gold":       0.1,
-        "famine_penalty":  -0.5,
-    },
-    "phase_B": {
-        # Transition progressive : interpolée dynamiquement
-        "delta_food":       0.4,
-        "delta_culture":    0.3,
-        "delta_production": 0.6,
-        "delta_science":    0.5,
-        "delta_gold":       0.2,
-        "famine_penalty":  -0.3,
-    },
-    "phase_C": {
-        "delta_food":       0.1,
-        "delta_culture":    0.1,
-        "delta_production": 1.0,
-        "delta_science":    1.0,
-        "delta_gold":       0.3,
-        "famine_penalty":  -0.2,
-    },
-}
-
-# Récompense de survie (bonus par tour joué sans famine)
-SURVIVAL_REWARD = 0.01
-
-# Pénalité pour inaction répétée (PASS trop souvent)
-PASS_PENALTY = -0.005
-
-
-# ============================================================
 # PPO — Hyperparamètres Stable-Baselines3
 # ============================================================
 

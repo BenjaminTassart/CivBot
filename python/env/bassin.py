@@ -216,11 +216,8 @@ class BasinEnv(Civ6Env):
         super().__init__(Basin(horizon),empire=True)
 
     def step(self,action):
-        before=self.empire
-        obs,base,_,end,info=super().step(action)
-        delta=sum(self.empire[k]-before[k] for k in ("production","science","culture"))
+        obs,reward,_,end,info=super().step(action)
         # Fin réelle de l'épisode simulé, sans extrapolation de valeur au tour suivant.
-        reward=base if self.economic_score else base+max(-.5,min(.5,delta*.05))
-        info.update(reward=reward,empire=self.empire,choice=EMPIRE_ITEMS[int(action)],
+        info.update(empire=self.empire,choice=EMPIRE_ITEMS[int(action)],
                     free=sum(self.state.action_mask)>1)
         return obs,reward,end,False,info

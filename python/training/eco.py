@@ -14,6 +14,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 from env.bassin import BasinEnv
+from env.economic_score import OBJECTIVE
 from training.strategy import empire_model, update_preferences
 
 
@@ -64,7 +65,8 @@ class Batch(BaseCallback):
             self.completed+=1
             e=states[-1]
             self.writer.writerow([self.completed,round(sum(rewards),3),e["villes"],
-                                  e["production"],e["science"],e["culture"],sum(map(len,actions)),seeds[0],kinds[0]])
+                                  e["production"],e["science"],e["culture"],sum(map(len,actions)),seeds[0],kinds[0],
+                                  OBJECTIVE])
         old.update({k:old.get(k,0)+v for k,v in changes.items()})
         self.model.preferences=old
         self.model.baselines=means
@@ -94,7 +96,7 @@ def evaluate(model, seeds, horizon, trace=None, factory=BasinEnv, economics=None
                     row.update(info["economics"])
                 if trace and i==0:
                     detail=env.driver.trace() if hasattr(env.driver,"trace") else {}
-                    print(json.dumps(dict(tour=turn+1,projet=info["choice"],score=reward,
+                    print(json.dumps(dict(tour=turn+1,projet=info["choice"],score=reward,objective=OBJECTIVE,
                                           empire=env.empire,decisions=info["decisions"],**detail)),file=trace)
     for env in envs:
         env.close()
@@ -163,7 +165,7 @@ def train(games=1024,batch=16,horizon=60,seed=42,source=None,root=Path("checkpoi
     with (run/"parties.csv").open("w",encoding="utf-8-sig",newline="") as stream:
         writer=csv.writer(stream,delimiter=";")
         writer.writerow(["partie","score","villes","production","science","culture","choix_secondaires",
-                         "graine_monde","depart"])
+                         "graine_monde","depart","objectif"])
         callback=Batch(writer)
         for n in range(1,games//batch+1):
             model.learn(horizon*batch,reset_num_timesteps=False,callback=callback)
@@ -184,11 +186,12 @@ def train(games=1024,batch=16,horizon=60,seed=42,source=None,root=Path("checkpoi
     diff=final-reference
     with (run/"comparaison.csv").open("w",encoding="utf-8-sig",newline="") as stream:
         writer=csv.writer(stream,delimiter=";")
-        writer.writerow(["graine","avant","apres","ecart"])
-        writer.writerows(zip(holdout,reference,final,diff))
+        writer.writerow(["graine","avant","apres","ecart","objectif"])
+        for row in zip(holdout,reference,final,diff):
+            writer.writerow([*row,OBJECTIVE])
     margin=1.96*float(diff.std(ddof=1))/np.sqrt(len(diff))
     promoted=bool(diff.mean()>margin and best_at)
-    summary=dict(source=str(source),games=games,batch=batch,horizon=horizon,seed=seed,
+    summary=dict(objectif=OBJECTIVE,source=str(source),games=games,batch=batch,horizon=horizon,seed=seed,
                  reference=str(incumbent or source),retenu=promoted,
                  tours_depart=initial_steps,tours_selection=selected.num_timesteps,
                  seconds=round(elapsed,2),best_at=best_at,selection=best,
@@ -196,7 +199,6 @@ def train(games=1024,batch=16,horizon=60,seed=42,source=None,root=Path("checkpoi
                  delta=float(diff.mean()),margin95=float(margin),
                  wins=int((diff>0).sum()),losses=int((diff<0).sum()),maps=len(diff))
     if before and after:
-        summary["objectif"]="economy_v1"
         summary["economie"]={}
         with (run/"economie.csv").open("w",encoding="utf-8-sig",newline="") as stream:
             writer=csv.writer(stream,delimiter=";")

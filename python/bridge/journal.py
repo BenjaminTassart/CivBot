@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from env.economic_score import OBJECTIVE
 
 
 class Journal:
@@ -14,7 +15,7 @@ class Journal:
         self.goals = []
         self.turns = 0
         self.pending_cards = set()
-        self.write(f"CivBot | {profile} | {steps} tours demandés")
+        self.write(f"CivBot | {profile} | {steps} tours demandés | barème {OBJECTIVE}")
         print(f"Journal {self.path.resolve()}", flush=True)
 
     def write(self, text):

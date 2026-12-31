@@ -14,6 +14,23 @@ from training.strategy import empire_model
 
 
 class EcoTest(unittest.TestCase):
+    def test_baselines_follow_objective(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"source.zip"
+            model=empire_model(None,BasinEnv(4),4,42)
+            model.preferences["TECH_TECH_MINING"]=.4
+            model.baselines={"0":3.5}
+            save(model,path)
+            loaded=empire_model(path,BasinEnv(4),4,42)
+            self.assertEqual(loaded.baselines,model.baselines)
+            del model.objective
+            legacy=Path(tmp)/"ancien.zip"
+            save(model,legacy)
+            migrated=empire_model(legacy,BasinEnv(4),4,42)
+            self.assertEqual(migrated.objective,"economy_v1")
+            self.assertEqual(migrated.preferences,model.preferences)
+            self.assertEqual(migrated.baselines,{})
+
     def test_continents_resume(self):
         from training.continents import session,sources
         with tempfile.TemporaryDirectory() as tmp:
@@ -57,6 +74,7 @@ class EcoTest(unittest.TestCase):
             with patch("training.eco.evaluate",side_effect=score):
                 run=train(2,2,4,42,trial,root,incumbent=reference)
             report=json.loads((run/"bilan.json").read_text())
+            self.assertEqual(report["objectif"],"economy_v1")
             self.assertEqual(report["delta"],-1)
             self.assertFalse(report["retenu"])
             self.assertEqual(reference.read_bytes(),(run/"reference.zip").read_bytes())
@@ -98,6 +116,7 @@ class EcoTest(unittest.TestCase):
             save(model,root/"batch.zip")
             live=Civ6Env(empire=True)
             loaded=empire_model(root/"batch.zip",live,60,42)
+            self.assertEqual(loaded.objective,"economy_v1")
             self.assertEqual(loaded.n_envs,1)
             self.assertEqual(loaded.preferences,model.preferences)
             self.assertEqual(loaded.observation_space,live.observation_space)

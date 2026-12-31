@@ -1,5 +1,6 @@
 """Test complet de 60 tours sans connexion ni action dans le jeu."""
 
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout, chdir
@@ -11,6 +12,40 @@ from bridge.live import LiveGame
 
 
 class SessionTest(unittest.TestCase):
+    def test_same_transition_in_simulation_live_and_report(self):
+        from bridge.journal import Journal
+        from env.bassin import BasinEnv
+        from env.civ6_env import Civ6Env
+        from training.report import Report, scores
+
+        live = Civ6Env(empire=True)
+        mask = ",".join(str(int(i == 2)) for i in range(len(live.items)))
+        first = f"1,3,2,5,0,0,8,7,3,4,5|{mask}|1,8,4,3,1,0,0,0|"
+        second = f"2,4,-1,-2,1,0,7,7,3,4,5|{mask}|2,12,6,5,1,0,0,0|CIVIC_FEUDALISM"
+        replies = [first, first, "BUILD", "READY", "END", second, second]
+        with tempfile.TemporaryDirectory() as root, redirect_stdout(StringIO()), \
+             patch.object(live.driver, "command", side_effect=replies), patch("bridge.live.time.sleep"):
+            live.driver.journal = Journal("Test", 1, root)
+            report = Report(live.driver.journal, 1)
+            live.reset(seed=42)
+            report.begin(live.items)
+            mask = live.action_masks()
+            _, direct, _, _, info = live.step(2)
+            report.transition(info, 2, mask)
+            before, after = map(json.loads, report.path.read_text(encoding="utf-8").splitlines())
+
+            # Rejouer les deux états observés dans Bassin, sans tirage de carte.
+            simulation = BasinEnv()
+            with patch.object(simulation.driver, "start", return_value=before), \
+                 patch.object(simulation.driver, "advance", return_value=after):
+                simulation.reset()
+                _, simulated, _, _, details = simulation.step(2)
+            self.assertEqual(details["objective"], "economy_v1")
+            self.assertAlmostEqual(direct, .12*(26.75-21.85) + .006*26.75 - .08 - .12)
+            self.assertEqual(simulated, direct)
+            self.assertEqual(report.finish(), [direct])
+            self.assertEqual(scores(report.path, 1, rescore=True), [direct])
+
     def test_lan_refused_before_model(self):
         from training.train import main
         with tempfile.TemporaryDirectory() as root, chdir(root), redirect_stdout(StringIO()), \
@@ -103,7 +138,6 @@ class SessionTest(unittest.TestCase):
             self.assertIn("T60 science",log)
             self.assertIn("Variation villes +1",log)
             if auto:
-                import json
                 from training.report import scores
                 self.assertEqual([call.kwargs["reloading"] for call in launch.call_args_list],
                                  [False] + [True]*(attempts-1))
@@ -113,7 +147,21 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual(rows[1]["choice"], "BUILDING_MONUMENT")
                 self.assertEqual(rows[2]["decisions"][0]["group"], "TECH")
                 self.assertIn("UNIT_SETTLER",rows[2]["options"])
-                self.assertAlmostEqual(scores(path,60)[8], rows[9]["reward"]+.05)
+                self.assertTrue(all(row["objective"] == "economy_v1" for row in rows))
+                self.assertEqual(scores(path,60), [row["reward"] for row in rows[1:]])
+                # T9 → T10, la production de l'empire passe de 8 à 9.
+                self.assertAlmostEqual(rows[9]["reward"], .12 + .006 * 22.85)
+                # Même transition dans un rapport historique, avant la correction à la relecture.
+                legacy = Path("ancien.jsonl")
+                for version in (None, "legacy"):
+                    old = [row.copy() for row in rows]
+                    for row in old:
+                        if version is None:
+                            del row["objective"]
+                        else:
+                            row["objective"] = version
+                    legacy.write_text("\n".join(map(json.dumps, old)), encoding="utf-8")
+                    self.assertAlmostEqual(scores(legacy,60)[8], rows[9]["reward"]+.05)
                 self.assertIn("Rapport traité",log)
                 with self.assertRaises(ValueError):
                     scores(path,61)
@@ -126,10 +174,12 @@ class SessionTest(unittest.TestCase):
                     rows = list(csv.DictReader(stream, delimiter=";"))
                 self.assertEqual([r["modele"] for r in rows], [p.name for p in saves]+[saves[-1].name]*3)
                 self.assertEqual([r["phase"] for r in rows], ["apprentissage"]*3+["validation"]*3)
+                self.assertTrue(all(r["objectif"] == "economy_v1" for r in rows))
                 self.assertTrue(all(r["choix_capitale"]=="59" and r["autres_choix"]=="1" for r in rows))
                 self.assertEqual(next((folder/"best").glob("*.zip")).read_bytes(), saves[-1].read_bytes())
             save = saves[-1]
             trained, initial = MaskablePPO.load(save), MaskablePPO.load(source)
+            self.assertEqual(trained.objective, "economy_v1")
             if auto:
                 self.assertGreater(trained.preferences["TECH_TECH_MINING"],0)
             self.assertEqual(trained.num_timesteps, initial.num_timesteps+60*len(saves))

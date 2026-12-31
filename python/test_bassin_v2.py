@@ -218,13 +218,27 @@ class ValleyTest(unittest.TestCase):
             alt.write_bytes(b"alt")
             def result(path,seed,role):
                 return dict(model=str(path),seed=seed,role=role,score=int(path==alt))
-            store_json(run/"essais.json",[result(ref,110,"reference"),result(alt,110,"candidat"),
-                                          result(alt,111,"candidat")])
+            # Ces trois essais interrompus ont des scores historiques incompatibles.
+            reports=Path("logs/parties")
+            reports.mkdir(parents=True)
+            trials=[result(ref,110,"reference"),result(alt,110,"candidat"),result(alt,111,"candidat")]
+            for i,trial in enumerate(trials):
+                trial["report"]=f"ancien_{i}.jsonl"
+                production=10 if trial["role"]=="candidat" else 0
+                trial["score"]=-production
+                rows=[dict(turn=t,empire=dict(production=production,science=0,culture=0),
+                           cities=[dict(population=1,food_surplus=0)],gold_per_turn=0)
+                      for t in range(1,62)]
+                (reports/trial["report"]).write_text("\n".join(map(json.dumps,rows)),encoding="utf-8")
+            store_json(run/"essais.json",trials)
             with patch.object(RealSeries,"play",side_effect=result) as play:
                 campaign(root=root,continue_cycle=True)
                 self.assertEqual([c.args for c in play.call_args_list],
                     [(ref,111,"reference"),(ref,112,"reference"),(alt,112,"candidat")])
             train.assert_not_called()
+            decision=json.loads((run/"decision.json").read_text(encoding="utf-8"))
+            self.assertEqual(decision["objective"],"economy_v1")
+            self.assertAlmostEqual(decision["differences"][0],60*.006*10)
             self.assertEqual((root/"champion.zip").read_bytes(),b"alt")
             self.assertFalse((root/"en_cours.json").exists())
 

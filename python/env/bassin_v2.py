@@ -596,8 +596,6 @@ class BasinV2(Basin):
 class BasinV2Env(BasinEnv):
     def __init__(self,horizon=60,profile=None):
         Civ6Env.__init__(self,BasinV2(horizon,profile),empire=True)
-        self.economic_score=(self.driver.settings.get("economy",1)>=6
-                             or self.driver.settings.get("objective")=="economy_v1")
 
     def step(self,action):
         result=super().step(action)

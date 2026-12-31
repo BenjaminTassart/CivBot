@@ -7,6 +7,7 @@ import shutil
 import torch
 from sb3_contrib import MaskablePPO
 from env.civ6_env import ITEMS, EMPIRE_ITEMS
+from env.economic_score import OBJECTIVE
 
 
 def empire_model(path, env, steps, seed):
@@ -14,6 +15,10 @@ def empire_model(path, env, steps, seed):
                            n_envs=getattr(env, "num_envs", 1)) if path else None
     if old and tuple(old.items) == EMPIRE_ITEMS:
         old.set_env(env)
+        if getattr(old, "objective", None) != OBJECTIVE:
+            # Les rendements de référence par tour dépendent du barème.
+            old.baselines = {}
+            old.objective = OBJECTIVE
         return old
     if old and tuple(old.items) != ITEMS:
         raise ValueError("Catalogue incompatible avec le transfert")
@@ -21,6 +26,7 @@ def empire_model(path, env, steps, seed):
                         gamma=.97, gae_lambda=.96, ent_coef=.02, learning_rate=.001,
                         seed=seed, device="cpu")
     model.items = EMPIRE_ITEMS
+    model.objective = OBJECTIVE
     model.preferences = {}
     model.baselines = {}
     if old:
@@ -86,7 +92,7 @@ class Validation:
             self.best = mean
         trend = "référence initiale" if self.previous is None else f"écart précédent {mean-self.previous:+.3f}"
         self.previous = mean
-        summary = (f"Validation sur 3 essais | moyenne {mean:.3f} | {trend} | "
+        summary = (f"Validation sur 3 essais | {OBJECTIVE} | moyenne {mean:.3f} | {trend} | "
                    f"meilleure moyenne {self.best:.3f} | {path.name}")
         journal.write(summary)
         print(summary, flush=True)

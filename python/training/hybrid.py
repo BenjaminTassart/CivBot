@@ -14,9 +14,10 @@ from bridge.launch import launch
 from bridge.replay import Replay
 from env.bassin_v2 import BasinV2Env
 from env.civ6_env import Civ6Env
+from env.economic_score import OBJECTIVE
 from training.calibrate import calibrate
 from training.eco import train, save
-from training.report import Report
+from training.report import Report, scores as report_scores
 from training.strategy import empire_model
 
 ROOT=Path("checkpoints/bassin_v2")
@@ -47,13 +48,13 @@ class RealSeries:
         self.replay=Replay()
         self.last_turn=None
         self.attempt=0
-        self.economic_score=True
+        self.previous_objective=OBJECTIVE
+        self.allow_investments=True
 
     def play(self,path,seed,role,output=None):
         env=Civ6Env(empire=True)
-        env.economic_score=self.economic_score
         game=env.driver
-        game.economy=self.economic_score
+        game.economy=self.allow_investments
         game.preset=True
         self.attempt+=1
         journal=Journal("Solo, préréglage BOT | Bassin V2",STEPS)
@@ -87,7 +88,7 @@ class RealSeries:
             if output is not None:
                 save(model,output)
             self.last_turn=journal.last["turn"]
-            return dict(role=role,seed=seed,score=report.score,report=report.path.name,
+            return dict(role=role,seed=seed,score=report.score,objective=OBJECTIVE,report=report.path.name,
                         model=str(path),empire=journal.last["empire"])
         except BaseException as exc:
             journal.write(f"Interruption {type(exc).__name__} {exc}")
@@ -113,6 +114,12 @@ def contest(series,reference,challenger,seed,pairs,folder):
                 result=previous[len(trials)]
                 if (result["role"],result["seed"],result["model"])!=(role,seed+i,str(path)):
                     raise ValueError("Essai enregistré incompatible avec cette comparaison")
+                if result.get("objective", series.previous_objective) != OBJECTIVE:
+                    if not result.get("report"):
+                        raise ValueError("Rapport manquant pour réévaluer un ancien essai hybride")
+                    report=Path("logs/parties")/result["report"]
+                    result=dict(result,score=sum(report_scores(report,STEPS,rescore=True)),
+                                objective=OBJECTIVE)
             else:
                 print(f"Validation {len(trials)+1}/{2*pairs} | {role} | graine {seed+i}",flush=True)
                 result=series.play(path,seed+i,role)
@@ -123,7 +130,7 @@ def contest(series,reference,challenger,seed,pairs,folder):
         differences.append(scores["candidat"]-scores["reference"])
     delta=statistics.mean(differences)
     wins=sum(d>0 for d in differences)
-    return dict(differences=differences,delta=delta,wins=wins,
+    return dict(objective=OBJECTIVE,differences=differences,delta=delta,wins=wins,
                 retained=delta>0 and wins>pairs/2)
 
 
@@ -143,7 +150,10 @@ def restore_series(series,root,state):
     trials=json.loads(completed.read_text(encoding="utf-8")) if completed.exists() else []
     series.replay=replay
     series.attempt=state["start"]+len(trials)
-    series.economic_score=state.get("objective")=="economy_v1"
+    # Les anciens cycles indiquaient le barème dans en_cours.json seulement.
+    series.previous_objective=state.get("objective","legacy")
+    # Conserver les mêmes choix d'achat entre les deux membres d'une paire.
+    series.allow_investments=series.previous_objective == OBJECTIVE
     print(f"Reprise {run.name} | apprentissage terminé | {len(trials)}/{2*state['pairs']} validations terminées",flush=True)
     return run
 
@@ -170,7 +180,7 @@ def campaign(games=256,batch=16,cycles=1,pairs=3,seed=42,offline=False,root=ROOT
         pairs=state["pairs"]
         profile=json.loads((run/"calibrage.json").read_text(encoding="utf-8"))
         source,previous=finish_cycle(series,run,seed,pairs,state["passed"],profile)
-        series.economic_score=True
+        series.allow_investments=True
         pending.unlink()
         cycle=1
         bootstrap=False
@@ -185,7 +195,7 @@ def campaign(games=256,batch=16,cycles=1,pairs=3,seed=42,offline=False,root=ROOT
         store_json(profile_path,profile)
         simulation_source=root/"candidat.zip" if bootstrap else source
         run=train(games,batch,STEPS,current,simulation_source,root,
-                  profile=dict(profile,objective="economy_v1"))
+                  profile=dict(profile,objective=OBJECTIVE))
         if offline:
             return run
         save(base,run/"reference.zip")
@@ -202,7 +212,7 @@ def campaign(games=256,batch=16,cycles=1,pairs=3,seed=42,offline=False,root=ROOT
         store_json(run/"apprentissage.json",learning)
         if continue_cycle:
             replay=series.replay
-            store_json(pending,dict(run=run.name,seed=current,pairs=pairs,passed=passed,objective="economy_v1",
+            store_json(pending,dict(run=run.name,seed=current,pairs=pairs,passed=passed,objective=OBJECTIVE,
                        start=series.attempt,save=replay.path.name,signature=replay.saved,seeds=replay.seeds))
         source,previous=finish_cycle(series,run,current,pairs,passed,profile)
         if continue_cycle:

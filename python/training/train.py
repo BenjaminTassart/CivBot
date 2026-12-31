@@ -6,6 +6,7 @@ import numpy as np
 import torch
 from sb3_contrib import MaskablePPO
 from env.civ6_env import Civ6Env, Simulation, ITEMS
+from env.economic_score import OBJECTIVE
 
 
 def run_episode(env, model, seed, turns):
@@ -173,6 +174,7 @@ def run_session(args, parser, steps, replay, attempt, again, validation=None):
             model = MaskablePPO("MlpPolicy", env, n_steps=rollout, batch_size=rollout,
                                 n_epochs=6, gamma=.97, seed=args.seed, device="cpu")
             model.items = ITEMS
+        model.objective = OBJECTIVE
         if args.eval:
             if args.dummy:
                 benchmark(model)
