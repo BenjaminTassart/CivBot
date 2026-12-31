@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from env.bassin import Basin, BasinEnv, Town, PROJECTS, DISTRICTS, REQUIRES, GATES
 from env.civ6_env import Civ6Env, EMPIRE_ITEMS, YIELDS
+from env.manual import productions_and_sites
 from env.observations import V2
 from env.valley import Valley
 from env.continents import Continents
@@ -58,7 +59,7 @@ class BasinV2(Basin):
         super().__init__(horizon)
         self.settings=profile or {"economy":6}
         self.profile=self.settings
-        self.secondary=None
+        self.secondary=productions_and_sites
 
     def start(self,rng):
         self.rng=np.random.default_rng(int(rng.integers(2**32)))

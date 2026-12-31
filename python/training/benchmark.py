@@ -12,6 +12,7 @@ from sb3_contrib import MaskablePPO
 from env.bassin_v2 import BasinV2Env
 from env.civ6_env import EMPIRE_ITEMS
 from env.economic_score import OBJECTIVE
+from env.manual import first_legal, manual_index, production
 from env.observations import V2
 from training.strategy import observation_version
 
@@ -27,30 +28,16 @@ RESEARCH = {
 }
 
 
-def first_legal(labels, priorities):
-    return next((labels.index(item) for item in priorities if item in labels), 0)
-
-
-def production(labels, turn, cities):
-    """Expansion en début de partie, puis commerce, science et production."""
-    expansion = ("UNIT_SETTLER",) if turn <= 38 and cities < 6 else ()
-    return first_legal(labels, expansion + (
-        "UNIT_TRADER", "BUILDING_GRANARY", "UNIT_BUILDER", "DISTRICT_CAMPUS",
-        "BUILDING_LIBRARY", "DISTRICT_COMMERCIAL_HUB", "BUILDING_MARKET",
-        "DISTRICT_INDUSTRIAL_ZONE", "BUILDING_WORKSHOP", "BUILDING_UNIVERSITY",
-        "BUILDING_WATER_MILL", "DISTRICT_THEATER", "BUILDING_AMPHITHEATER"))
-
-
 def manual_choice(world, group, labels, priors):
-    if group.startswith("CITY_"):
-        return production(labels, world.turn, len(world.towns))
+    if group in ("CITY_NEW", "CITY_GROWN", "SITE"):
+        return manual_index(world, group, labels, priors)
     if group in RESEARCH:
         return first_legal(labels, RESEARCH[group])
     if group.startswith("SLOT_ECONOMIC_"):
         card = {"SLOT_ECONOMIC_EXPAND": "POLICY_COLONIZATION",
                 "SLOT_ECONOMIC_WORK": "POLICY_ILKUM"}.get(group)
         return first_legal(labels, (card, "POLICY_URBAN_PLANNING"))
-    # Sites, routes, achats et aménagements : meilleur indice fourni par Bassin.
+    # Routes, achats et aménagements : meilleur indice fourni par Bassin.
     return int(np.argmax(priors))
 
 
@@ -59,6 +46,8 @@ def episode(policy, model, seed, turns, *, secondary=None):
     env = BasinV2Env(turns, profile={"economy": PROFILE}, version=version)
     world = env.driver
     try:
+        # Les témoins historiques des lots 3 à 5 conservent leurs choix explicites.
+        world.secondary = secondary if policy == "ppo" else None
         if policy == "hasard":
             rng = np.random.default_rng(seed)
             world.choose = lambda group, labels, priors: int(world.rng.integers(len(labels)))
@@ -66,7 +55,6 @@ def episode(policy, model, seed, turns, *, secondary=None):
             world.choose = lambda group, labels, priors: manual_choice(world, group, labels, priors)
         else:
             world.preferences = model.preferences
-            world.secondary = secondary
             torch.manual_seed(seed)
         obs, _ = env.reset(seed=seed)
         score = 0.

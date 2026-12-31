@@ -4,6 +4,8 @@
 
 Le diagnostic a précédé l’entraînement et n’a utilisé aucune carte de réglage ou de test final. Le [bilan de la V1](resultats/lot5_v1/BILAN.md) présente séparément les résultats par graine et la décision d’adoption.
 
+**Après le test du lot 5**, la V1 est restée désactivée. Une décision distincte a activé les règles manuelles pour les productions hors capitale et les sites de fondation dans Bassin V2. Dans le protocole historique ci-dessous, « actuel » désigne toujours le tirage initial. Le [plan suivant](PLAN_TECHNOLOGIES_DOGMES_CARTES.md) prend les deux règles actives comme nouvelle référence.
+
 ## Que change le passage à l’argmax ?
 
 La [note actuelle](python/env/bassin.py) additionne la priorité donnée par le simulateur et le poids appris pour le couple groupe et libellé. Le bot actuel tire une option selon le softmax de ces notes. **L’argmax** prend la note maximale parmi les options légales, en retenant la première en cas d’égalité. Les poids sont identiques dans les deux cas.

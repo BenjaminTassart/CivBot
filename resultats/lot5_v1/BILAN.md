@@ -1,6 +1,10 @@
 # Lot 5 · Résultats de la V1
 
-**Décision selon le [protocole approuvé](../../PLAN_LOT_5.md) — conserver le comportement actuel.** Les trois réseaux améliorent le score face au tirage actuel et à l’argmax. Aucun ne dépasse en moyenne les règles manuelles, que le protocole impose aussi de battre. La V1 reste disponible dans le simulateur Python, sans activation par défaut.
+**Décision à la clôture du [test](../../PLAN_LOT_5.md) — conserver le tirage de référence.** Les trois réseaux améliorent le score face au tirage et à l’argmax. Aucun ne dépasse en moyenne les règles manuelles, que le protocole impose aussi de battre. La V1 reste disponible dans le simulateur Python, sans activation par défaut.
+
+**Décision postérieure au test.** Après examen des résultats du commit `ea3f7a4`, les règles manuelles du témoin ont été activées par défaut dans Bassin V2 pour les productions hors capitale et les sites de fondation uniquement. La V1 reste désactivée. Cette décision ne faisait pas partie du critère d’adoption initial. Les résultats ci-dessous restent historiques et le terme « actuel » désigne toujours le tirage de l’époque. La prochaine comparaison devra utiliser de nouvelles cartes.
+
+Le contrôle de l’activation a reproduit exactement les 128 scores de la colonne `cible_regles` des [cartes de diagnostic](../lot5_mesures.csv), soit **38,073** en moyenne, et les 128 scores du témoin historique. Cette vérification de conformité n’a pas réutilisé les cartes du test final.
 
 ## Test final par graine
 

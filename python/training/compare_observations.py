@@ -30,6 +30,8 @@ def train(source, version, games, folder):
         transfer_policy(source, model)
         model.preferences = source.preferences.copy()
         for game in env.envs:
+            # Reproduire le lot 4, antérieur aux règles par défaut de Bassin V2.
+            game.driver.secondary = None
             game.driver.preferences = model.preferences
         model.batch_size = BATCH*TURNS
         model.set_random_seed(TRAIN_SEED)

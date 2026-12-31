@@ -15,6 +15,64 @@ from training.train_secondary import LOTS, SEEDS, SOURCE_HASH
 
 
 class SecondaryTest(unittest.TestCase):
+    def test_manual_production_boundaries_ignore_learned_weights(self):
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        env.reset(seed=101)
+        world = env.driver
+        town = world.towns[0]
+        labels = ["UNIT_BUILDER", "UNIT_TRADER", "UNIT_SETTLER"]
+        for group in ("CITY_NEW", "CITY_GROWN"):
+            world.preferences[group+"_UNIT_BUILDER"] = 4.
+            for turn, count, expected in ((38, 5, 2), (39, 5, 1), (38, 6, 1)):
+                world.turn = turn
+                world.towns = [town] * count
+                choice = world.secondary_choice(town, group, [12, 13, 11], labels, [100, 0, 0])
+                self.assertEqual(choice, expected)
+        self.assertEqual(world.decisions, [])
+
+    def test_manual_site_ties_and_rng_match_lot5_control(self):
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        env.reset(seed=102)
+        world = env.driver
+        town = world.towns[0]
+        world.preferences["SITE_A"] = 4.
+        args = (town, "SITE", [1, 2, 3], ["A", "B", "C"], [1., 2., 2.])
+        before = world.rng.bit_generator.state
+        self.assertEqual(world.secondary_choice(town, "SITE", [1], ["A"], [0]), 0)
+        self.assertEqual(world.rng.bit_generator.state, before)
+        self.assertEqual(world.secondary_choice(*args), 1)
+        after = world.rng.bit_generator.state
+        self.assertEqual(world.decisions, [])
+        world.rng.bit_generator.state = before
+        self.assertEqual(Choice("regles")(world, *args), 1)
+        self.assertEqual(world.rng.bit_generator.state, after)
+        world.secondary = None
+        world.secondary_choice(*args)
+        self.assertEqual([d["group"] for d in world.decisions], ["SITE"])
+
+    def test_capital_and_other_families_still_use_their_own_policies(self):
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        for seed in (103, 104):
+            env.reset(seed=seed)
+            world = env.driver
+            action = world.legal[-1]
+            with patch.object(world, "assign", wraps=world.assign) as assign:
+                _, _, _, _, info = env.step(action)
+            self.assertIs(assign.call_args_list[0].args[0], world.towns[0])
+            self.assertEqual(assign.call_args_list[0].args[1], action)
+            groups = {d["group"] for d in info["decisions"]}
+            # Le premier dogme est imposé. Attendre une vraie bifurcation de l’arbre.
+            self.assertNotIn("CIVIC", groups)
+            for _ in range(env.horizon - 1):
+                _, _, _, _, info = env.step(world.legal[0])
+                groups.update(d["group"] for d in info["decisions"])
+            self.assertTrue({"TECH", "CIVIC"} <= groups)
+            self.assertTrue(any(g.startswith("SLOT_ECONOMIC_") for g in groups))
+            self.assertTrue(groups.isdisjoint({"CITY_NEW", "CITY_GROWN", "SITE"}))
+
     def test_leave_one_out_and_discount(self):
         rewards = torch.tensor([[1., 1.], [0., 2.], [0., 6.]], requires_grad=True)
         a = advantages(rewards)

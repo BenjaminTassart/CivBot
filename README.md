@@ -38,7 +38,13 @@ Consulter le [résumé statistique](resultats/lot4/resume.csv), les [scores par 
 
 ### Lot 5 · Productions et fondations dans le simulateur Python
 
-La [V1](PLAN_LOT_5.md) corrige les notes des projets hors capitale et des sites de fondation. Le PPO V2 de la capitale et les six autres familles de décisions restent figés. Cette expérience est séparée des modes de jeu et des champions.
+**Décision prise après le test du lot 5.** Dans les simulations courantes de Bassin V2, y compris les lots de 16 parties, les [règles manuelles](python/env/manual.py) choisissent désormais les productions hors capitale et les sites de fondation. La [V1](PLAN_LOT_5.md) reste désactivée par défaut. Ce changement est distinct de la décision d’adoption du réseau. Les cartes du test ont déjà servi à examiner les résultats et ne constituent plus une validation indépendante de ce choix.
+
+- Les villes secondaires privilégient un colon légal jusqu’au tour 38 inclus si l’empire compte moins de six villes. Elles suivent ensuite la liste de priorités du témoin du lot 5, en commençant par le négociant, le grenier et le bâtisseur.
+- Chaque colon, même produit dans la capitale, vise le site légal le mieux noté par le simulateur. En cas d’égalité, le premier site proposé est retenu.
+- Les choix imposés par ces règles ne servent pas à mettre à jour les préférences apprises. La production de la capitale et les six autres familles gardent leur fonctionnement. Le simulateur abstrait du mode 8 et les commandes envoyées à Civ VI restent inchangés.
+
+Les comparaisons historiques des lots 3 à 5 conservent leurs témoins d’origine. Dans ces résultats, `actuel` désigne le tirage antérieur au changement. Le [plan pour les technologies, les dogmes et les cartes économiques](PLAN_TECHNOLOGIES_DOGMES_CARTES.md) reste soumis à accord.
 
 Depuis `python`, avec le PPO local `checkpoints/lot4_observations/ppo_v2.zip` du lot 4, les commandes suivantes exécutent l’expérience dans un dossier neuf à côté de `resultats/lot5_diagnostic.csv`.
 
