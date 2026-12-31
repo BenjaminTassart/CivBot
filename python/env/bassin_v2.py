@@ -58,6 +58,7 @@ class BasinV2(Basin):
         super().__init__(horizon)
         self.settings=profile or {"economy":6}
         self.profile=self.settings
+        self.secondary=None
 
     def start(self,rng):
         self.rng=np.random.default_rng(int(rng.integers(2**32)))
@@ -312,30 +313,40 @@ class BasinV2(Basin):
         self.convoys.append(Trip("trade",origin,end,path))
         return True
 
-    def assign(self,t,j):
+    def project_cost(self,j):
+        """Même coût pour comparer les projets et lancer le chantier."""
         if self.detailed and j in DISTRICTS:
-            t.cost=land.district_cost(j,self.known,self.towns)
-        t.job=j
-        if not j:
-            return
+            return land.district_cost(j,self.known,self.towns)
         if self.detailed and j in (6,7):
-            t.cost=rules.online(land.DATA["opening"][EMPIRE_ITEMS[j]])
+            return rules.online(land.DATA["opening"][EMPIRE_ITEMS[j]])
+        fixed=rules.production_cost(j,self.completed) if self.online else None
+        if fixed is not None:
+            return fixed
+        base=PROJECTS[j][0]
+        if j==11:
+            base+=6*len(self.towns)
+        return base*self.profile.get("costs",{}).get(EMPIRE_ITEMS[j],1.)
+
+    def assign(self,t,j):
+        if not j:
+            t.job=0
             return
+        # La remise de quartier dépend des chantiers déjà en cours.
+        t.cost=self.project_cost(j)
+        t.job=j
         if j in DISTRICTS:
             blocked={p for u in self.towns if u is not t for p in u.plots}
             blocked.update(u.dest for u in self.convoys)
             t.target=self.valley.district(t.pos,j,blocked)
             self.valley.reserved.add(t.target)
-            if self.detailed:
-                return
-        fixed=rules.production_cost(j,self.completed) if self.online else None
-        if fixed is not None:
-            t.cost=fixed
-            return
-        base=PROJECTS[j][0]
-        if j==11:
-            base+=6*len(self.towns)
-        t.cost=base*self.profile.get("costs",{}).get(EMPIRE_ITEMS[j],1.)
+
+    def secondary_choice(self,t,group,options,labels,priors):
+        if self.secondary is None or len(labels)==1:
+            return self.choose(group,labels,priors)
+        index=self.secondary(self,t,group,options,labels,priors)
+        if not 0<=index<len(options):
+            raise ValueError(f"Choix secondaire illégal pour {group}")
+        return index
 
     def finish(self,t):
         j=t.job
@@ -349,7 +360,7 @@ class BasinV2(Basin):
             if not choices:
                 t.work+=t.cost*.5
                 return
-            i=self.choose("SITE",[s[1] for s in choices],[s[0] for s in choices])
+            i=self.secondary_choice(t,"SITE",choices,[s[1] for s in choices],[s[0] for s in choices])
             _,_,q,path=choices[i]
             self.valley.reserved.add(q)
             self.convoys.append(Trip("pioneer",t,q,path))
@@ -507,8 +518,9 @@ class BasinV2(Basin):
             if not t.job:
                 options=self.options(t)
                 priors=[1.5 if j==11 and len(self.towns)<5 else .6 if j==12 and not t.improved else 0 for j in options]
-                self.assign(t,options[self.choose("CITY_NEW" if t.pop<3 else "CITY_GROWN",
-                                                 [EMPIRE_ITEMS[j] for j in options],priors)])
+                i=self.secondary_choice(t,"CITY_NEW" if t.pop<3 else "CITY_GROWN",options,
+                                        [EMPIRE_ITEMS[j] for j in options],priors)
+                self.assign(t,options[i])
         self.institutions()
         if self.economic:
             eco.invest(self)

@@ -54,7 +54,7 @@ def manual_choice(world, group, labels, priors):
     return int(np.argmax(priors))
 
 
-def episode(policy, model, seed, turns):
+def episode(policy, model, seed, turns, *, secondary=None):
     version = observation_version(model) if policy == "ppo" else V2
     env = BasinV2Env(turns, profile={"economy": PROFILE}, version=version)
     world = env.driver
@@ -66,6 +66,7 @@ def episode(policy, model, seed, turns):
             world.choose = lambda group, labels, priors: manual_choice(world, group, labels, priors)
         else:
             world.preferences = model.preferences
+            world.secondary = secondary
             torch.manual_seed(seed)
         obs, _ = env.reset(seed=seed)
         score = 0.

@@ -1,0 +1,17 @@
+{
+  "version": "productions_sites_v1",
+  "ppo": "cdea575da22e66ae16cb1489fadcc310abca32943fdc1d56518ff5399175c43f",
+  "coefficient": 2.0,
+  "moyennes": {
+    "1.0": 37.969851359375,
+    "0.5": 37.949863859375,
+    "2.0": 38.051974703125
+  },
+  "sha256": {
+    "final_731745.pt": "6f835c8fc7475994f1ec68395f1b56d1f94fa6a682821772d3dddf249f5a0cae",
+    "final_732745.pt": "681596c22f57268adfe85c3bbeb004c0aa73c3088803692f99915181e4b26fab",
+    "final_733745.pt": "2ce93e2847b7f96bd92bf81e5c24e17e9f6ed5b9521d733a0c4d1d56bad427a3",
+    "reglage.csv": "9808d7a205f126e87906618ccb4308906b79a68c7a5e9a50ce88c45e804b9ab8"
+  },
+  "date_utc": "2026-12-31T22:04:44.926167+00:00"
+}

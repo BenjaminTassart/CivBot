@@ -1,0 +1,3 @@
+# Conserver les fins de ligne utilisées pour l’empreinte SHA-256 de fige.json.
+reglage.csv text eol=crlf
+*.pt binary

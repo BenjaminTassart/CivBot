@@ -36,6 +36,20 @@ Chaque modèle repart des mêmes poids et préférences, avec un optimiseur neuf
 
 Consulter le [résumé statistique](resultats/lot4/resume.csv), les [scores par carte](resultats/lot4/cartes.csv) et les parties d’entraînement [v1](resultats/lot4/entrainement_v1.csv) et [v2](resultats/lot4/entrainement_v2.csv). En jeu, contrôler dans le JSONL du mode 6 que `remaining_turns` descend de 60 à 0, que `cities[0].buildings` reflète les constructions et que `cities[0].neighbors` correspond à la première couronne.
 
+### Lot 5 · Productions et fondations dans le simulateur Python
+
+La [V1](PLAN_LOT_5.md) corrige les notes des projets hors capitale et des sites de fondation. Le PPO V2 de la capitale et les six autres familles de décisions restent figés. Cette expérience est séparée des modes de jeu et des champions.
+
+Depuis `python`, avec le PPO local `checkpoints/lot4_observations/ppo_v2.zip` du lot 4, les commandes suivantes exécutent l’expérience dans un dossier neuf à côté de `resultats/lot5_diagnostic.csv`.
+
+    python -m training.train_secondary ../resultats/lot5_repetition
+    python -m training.plot_secondary ../resultats/lot5_repetition
+    python -m training.evaluate_secondary reglage ../resultats/lot5_repetition
+    python -m training.speed_secondary ../resultats/lot5_repetition
+    python -m training.evaluate_secondary test ../resultats/lot5_repetition
+
+Chaque graine produit un seul état final après 128 lots de 16 parties. La courbe sert au suivi. Le réglage fixe un coefficient commun aux trois réseaux. Le fichier `fige.json` conserve ce coefficient et les empreintes des modèles et du CSV de réglage. Le test vérifie ces empreintes avant la première partie et refuse d’écraser un test déjà entamé. Pour consulter les résultats existants, lire [le bilan du lot 5](resultats/lot5_v1/BILAN.md).
+
 ### Continents · mode M
 
 Le mode **M** de `Lancer_CivBot.cmd` lance 256 simulations de 60 tours sans démarrer le jeu. Pour reproduire le premier lot avec les mêmes rapports et le même modèle, utiliser depuis `python` la commande suivante.
