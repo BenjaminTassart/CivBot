@@ -11,6 +11,80 @@ except ImportError:
 
 
 class DevelopmentTest(unittest.TestCase):
+    @unittest.skipUnless(LuaRuntime, "lupa requis")
+    def test_border_warning_only_for_solo_ai(self):
+        script = LiveGame(ITEMS).script
+        greeting = script[script.index("local function closeGreeting"):script.index("local function checkSession")]
+        LuaRuntime().execute(greeting + """
+            local function button(key)
+                return {IsHidden=function() return false end, GetChildren=function()
+                    return {{GetText=function() return key end}}
+                end}
+            end
+            local prefix="LOC_DIPLO_WARNING_TOO_MANY_TROOPS_NEAR_ME_CHOICE_"
+            local buttons={button(prefix.."POSITIVE"),button(prefix.."NEGATIVE")}
+            local multi,human,answer=true,false,nil
+            Locale={Lookup=function(key) return key end}
+            GameConfiguration={IsAnyMultiplayer=function() return multi end}
+            ContextPtr={LookUpControl=function(_,path)
+                if path~="/InGame/DiplomacyDealView" then
+                    return {IsHidden=function() return false end, GetChildren=function() return buttons end}
+                end
+            end}
+            Players={[4]={IsHuman=function() return human end}}
+            DiplomacyManager={
+                FindOpenSessionID=function() return 7 end,
+                GetSessionInfo=function() return {FromPlayer=4,ToPlayer=0} end,
+                AddResponse=function(session,id,key)
+                    assert(session==7 and id==0 and not answer)
+                    answer=key
+                end
+            }
+            function event() end
+            assert(not closeGreeting(0))
+            multi,human=false,true
+            assert(not closeGreeting(0))
+            human=false
+            buttons[3]=button("OTHER")
+            assert(not closeGreeting(0))
+            buttons[3]=nil
+            assert(closeGreeting(0) and answer=="POSITIVE")
+            answer=nil
+            local settlement="LOC_DIPLO_WARNING_DONT_SETTLE_NEAR_ME_CHOICE_"
+            buttons[1]=button(settlement.."POSITIVE")
+            assert(not closeGreeting(0) and not answer)
+            buttons[2]=button(settlement.."NEGATIVE")
+            multi=true
+            assert(not closeGreeting(0) and not answer)
+            multi=false
+            assert(closeGreeting(0) and answer=="POSITIVE")
+
+            -- Deux rencontres simultanées : la deuxième est à l'écran.
+            buttons={button("LOC_DIPLO_CHOICE_EXIT")}
+            local label,closed="B",nil
+            local lookup=ContextPtr.LookUpControl
+            ContextPtr.LookUpControl=function(self,path)
+                if path=="/InGame/DiplomacyActionView/LeaderResponseName" then
+                    return {GetText=function() return label end}
+                end
+                return lookup(self,path)
+            end
+            Locale.ToUpper=string.upper
+            Locale.Lookup=function(key,name) return name or key end
+            Players[2]=Players[4]
+            PlayerConfigurations={[2]={GetLeaderName=function() return "a" end},
+                                  [4]={GetLeaderName=function() return "b" end}}
+            DiplomacyManager.FindOpenSessionID=function(_,i) return i+10 end
+            DiplomacyManager.GetSessionInfo=function(n) return {ToPlayer=0,FromPlayer=n-10} end
+            DiplomacyManager.CloseSession=function(n) closed=n end
+            assert(closeGreeting(0) and closed==14)
+            label,closed="unknown",nil
+            assert(not closeGreeting(0) and not closed)
+            label="B"
+            PlayerConfigurations[2]=PlayerConfigurations[4]
+            assert(not closeGreeting(0) and not closed)
+        """)
+
     def test_wait_for_arrival_without_replaying_move(self):
         state = "2,1,1,5,0,0,3,3,3,6,5|1,0,0,0,0,0,0,0,0,0,0"
         game = LiveGame(ITEMS)
@@ -72,7 +146,7 @@ class DevelopmentTest(unittest.TestCase):
 
     @unittest.skipUnless(LuaRuntime, "Installer lupa pour tester Lua")
     def test_settler_avoids_returning(self):
-        source = (Path(__file__).parent / "bridge/capital.lua").read_text(encoding="utf-8-sig")
+        source = LiveGame(ITEMS).script
         LuaRuntime().execute(source + """
         local x,turn=0,30
         local function no() return false end
@@ -123,6 +197,14 @@ class DevelopmentTest(unittest.TestCase):
         assert(founded and moves==2 and pm==1)
         trackMove(u,{[3]=3,[4]=0})
         assert(travel(p,0,-1)=="READY" and moves==2)
+        strategy={seed=12345,weights={SITE_HERE=4}}
+        turn=43
+        YieldTypes={FOOD=1,PRODUCTION=2}
+        Map.GetAdjacentPlot=function() return nil end
+        UnitManager.GetMoveToPathEx=nil
+        UnitManager.RequestOperation=function(_,op,params) selected=op end
+        assert(settle(p,0))
+        assert(strategy.seed~=12345 and selected==1)
         """)
 
     @unittest.skipUnless(LuaRuntime, "Installer lupa pour tester Lua")

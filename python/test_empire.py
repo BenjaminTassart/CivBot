@@ -12,7 +12,7 @@ except ImportError:
 def run_lua(test):
     root = Path(__file__).parent / "bridge"
     source = "\n".join((root / f).read_text(encoding="utf-8-sig")
-                       for f in ("development.lua", "empire.lua"))
+                       for f in ("strategy.lua", "development.lua", "empire.lua"))
     LuaRuntime().execute(source + "\n" + test)
 
 

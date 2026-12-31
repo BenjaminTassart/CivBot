@@ -1,0 +1,76 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bassin V2 · Continents</title>
+<style>
+*{box-sizing:border-box}body{background:#101f29;color:#f5f0dc;font:15px system-ui;margin:0 auto;padding:22px 4%;max-width:1460px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font:36px Georgia;margin:5px 0 12px}small{color:#97c6c6;letter-spacing:2px}
+button{color:#c1ddde;background:#183642;border:1px solid #41626b;padding:9px 14px;border-radius:20px;cursor:pointer}
+button[aria-pressed=true]{color:#10202a;background:#ffd379}section{display:flex;gap:8px;align-items:center}
+#frame{overflow:auto;max-height:68vh;border:1px solid #41626b;background:#123346;border-radius:8px;margin:12px 0}
+canvas{display:block;width:100%;cursor:crosshair}input{flex:1;min-width:120px;accent-color:#ffc765}
+footer,#detail{color:#b6cfd1;font-size:13px;margin:13px 0}strong{color:#ffd379}#stats{font-variant-numeric:tabular-nums}
+#finance{margin-top:20px;border-top:1px solid #41626b;padding:14px 0}
+#ledger{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:8px;white-space:nowrap;border-bottom:1px solid #2b424d}th{font-size:13px;color:#a8cdca}
+td:first-child,th:first-child{text-align:left}#budget{margin-bottom:10px;color:#ffd379}
+#orders{color:#c6d9d8;font-size:14px;line-height:1.6}
+</style>
+<header><div><small>BASSIN V2　 /　 ATLAS DE TEST</small><h1>Continents</h1></div>
+<section><button id="zoom" aria-pressed="false">Zoom ×2</button><button id="resources" aria-pressed="false">Ressources</button></section></header>
+<div class="row"><strong id="turn"></strong><input id="range" aria-label="Tour" type="range" min="1" value="1"><span id="stats"></span></div>
+<div id="frame"><canvas width="2540" height="1440" id="board"></canvas></div>
+<div id="detail">Survole une case pour consulter son terrain et sa ressource.</div>
+<footer><span><strong>● Villes du bot</strong>　 <span style="color:#ff896d">◆ Départs rivaux</span>　 ◇ Cités-États　 <span style="color:#7edbf5">━ Rivières</span></span><span id="seed"></span></footer>
+<div id="finance" hidden><div id="budget"></div><div id="ledger"><table>
+<thead><tr><th>Ville</th><th>Pop. / log.</th><th>Activités</th><th>Surplus alim.</th><th>Production</th><th>Science</th><th>Culture</th><th>Or net</th><th>Chantier</th></tr></thead>
+<tbody id="cities"></tbody></table></div><p id="orders"></p></div>
+<script>
+const data=/*DATA*/,first=data[0],m=first.monde,$=id=>document.getElementById(id),cv=$('board'),c=cv.getContext('2d'),r=$('range');
+r.max=data.length;r.value=data.length;$('seed').textContent='84 × 54   ·   Graine '+m.seed;
+const colors={OCEAN:'#123346',COAST:'#206284',GRASS:'#8db368',PLAINS:'#c4af66',DESERT:'#e4c384',TUNDRA:'#a1a99c',SNOW:'#d9e8e8'};
+const labels={GRASS:'Prairie',PLAINS:'Plaine',TUNDRA:'Toundra',DESERT:'Désert',SNOW:'Neige',COAST:'Côte',OCEAN:'Océan',FOREST:'Forêt',JUNGLE:'Jungle',MARSH:'Marais',OASIS:'Oasis',REEF:'Récif',FLOODPLAINS:'Plaine inondable',WHEAT:'Blé',RICE:'Riz',MAIZE:'Maïs',COTTON:'Coton',DEER:'Cerfs',STONE:'Pierre',HORSES:'Chevaux',SHEEP:'Moutons',SALT:'Sel',COPPER:'Cuivre',FISH:'Poisson',CRABS:'Crabes',WHALES:'Baleines',FURS:'Fourrures',BANANAS:'Bananes',SPICES:'Épices'};
+function xy([q,s]){let y=s+m.origin[1],x=((q+m.origin[0]+y/2)%84+84)%84;return [18+x*29.8,1410-y*25.807]}
+function polygon(x,y,n,size,color,stroke){c.beginPath();for(let i=0;i<n;i++){let a=2*Math.PI*i/n-Math.PI/2;c.lineTo(x+Math.cos(a)*size,y+Math.sin(a)*size)}c.closePath();c.fillStyle=color;c.fill();if(stroke){c.lineWidth=1.6;c.strokeStyle=stroke;c.stroke()}}
+const tiles=first.terrain.map(([p,k,res],i)=>{let [,t,f]=first.couches[i];return {p,k,res,t,f,xy:xy(p)}});
+const layer=document.createElement('canvas');layer.width=cv.width;layer.height=cv.height;
+for(let {p,k,res,t,f,xy:[x,y]} of tiles){
+let color=k=='crete'?'#736c63':k=='lac'?'#4098ae':colors[t.split('_')[0]];
+polygon(x,y,6,17.6,color,'#142d3528');
+if(k=='crete'||k=='colline'){polygon(x,y,3,k=='crete'?13:9,k=='crete'?'#433f40':'#795b3b99');if(k=='crete')polygon(x,y-7,3,5,'#fff2dc')}
+if(f=='FOREST'||f=='JUNGLE'){for(let a of [-5,5])polygon(x+a,y+a/2,3,8,f=='JUNGLE'?'#186453':'#385f3b')}
+if(f=='MARSH'||f=='OASIS'||f=='REEF')polygon(x,y,6,6,'#50adad')}
+for(let path of m.rivers){c.beginPath();let prev=-999;for(let p of path){let [x,y]=xy(p);if(Math.abs(prev-x)>40)c.moveTo(x,y);else c.lineTo(x,y);prev=x}c.lineWidth=4;c.strokeStyle='#65d9fa';c.stroke()}
+layer.getContext('2d').drawImage(cv,0,0);
+const projects={PASS:"Disponible",UNIT_SETTLER:"Colon",UNIT_BUILDER:"Bâtisseur",UNIT_TRADER:"Négociant",UNIT_SCOUT:"Éclaireur",UNIT_SLINGER:"Frondeur",BUILDING_GRANARY:"Grenier",BUILDING_WATER_MILL:"Moulin",BUILDING_WORKSHOP:"Atelier",BUILDING_LIBRARY:"Bibliothèque",BUILDING_UNIVERSITY:"Université",BUILDING_MARKET:"Marché",BUILDING_AMPHITHEATER:"Amphithéâtre",BUILDING_LIGHTHOUSE:"Phare",DISTRICT_CAMPUS:"Campus",DISTRICT_COMMERCIAL_HUB:"Plateforme commerciale",DISTRICT_INDUSTRIAL_ZONE:"Zone industrielle",DISTRICT_HARBOR:"Port",DISTRICT_THEATER:"Place du théâtre"};
+const num=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:1});
+function ledger(row){
+ if(!row.rendements)return;
+ $('finance').hidden=false;
+ $('budget').textContent="Trésor "+num(row.tresor)+"　 Revenu net "+num(row.or_net)+" / tour　 Dépenses cumulées "+num(row.depenses)+"　 Routes actives "+row.routes.length+" / "+row.capacite+"　 Aménagements "+row.amenagements.length;
+ $('cities').replaceChildren();
+ row.bourgs.forEach((v,i)=>{
+  const [f,p,k,s,g]=row.rendements[i],line=document.createElement('tr');
+  let project=projects[v.chantier]||v.chantier;
+  if(v.chantier!=='PASS')project+=" · "+num(v.travail)+" / "+num(v.cout);
+  for(let value of [i?"Ville "+(i+1):"Capitale",v.population+" / "+v.logements,v.activites,num(f-2*v.population),num(p),num(s),num(k),num(g),project]){
+   let cell=document.createElement("td");cell.textContent=value;line.appendChild(cell)
+  }
+  $('cities').appendChild(line)
+ });
+ let orders=data.slice(0,+r.value).flatMap(d=>d.achats).slice(-4).reverse();
+ $('orders').textContent=orders.length?"Derniers achats　"+orders.map(([t,pos,key,cost])=>"T"+t+" · "+(projects[key]||key)+" ("+cost+" or)").join("　 /　 "):"Aucun achat à ce tour.";
+}
+function draw(){let row=data[r.value-1],e=row.empire;ledger(row);c.drawImage(layer,0,0);
+if($('resources').ariaPressed=='true')for(let t of tiles)if(t.res)polygon(...t.xy,12,4,'#fff1c8','#563b26');
+for(let p of m.rivals)polygon(...xy(p),4,16,'#ff8368','#481f22');
+for(let [p] of m.partners)polygon(...xy(p),4,11,'#172335','#fff3dc');
+for(let town of row.bourgs){for(let p of Object.values(town.quartiers))polygon(...xy(p),6,9,'#984c83','#efd2ea');
+let [x,y]=xy(town.position);polygon(x,y,24,16,'#ffcf6a','#172335');c.fillStyle='#18202a';c.font='bold 20px system-ui';c.textAlign='center';c.fillText(town.population,x,y+7)}
+$('turn').textContent='Tour '+row.tour+' / '+data.length;
+$('stats').textContent=e.villes+' villes　 Production '+e.production.toFixed(1)+'　 Science '+e.science.toFixed(1)+'　 Culture '+e.culture.toFixed(1)}
+r.oninput=draw;
+for(let id of ['zoom','resources'])$(id).onclick=()=>{let b=$(id);b.ariaPressed=b.ariaPressed!='true'?'true':'false';cv.style.width=$('zoom').ariaPressed=='true'?'200%':'100%';draw()};
+cv.onpointermove=ev=>{let x=ev.offsetX*cv.width/cv.clientWidth,y=ev.offsetY*cv.height/cv.clientHeight,near=null,best=350;for(let t of tiles){let d=(x-t.xy[0])**2+(y-t.xy[1])**2;if(d<best){best=d;near=t}}
+if(near){let {k,t,f,res,p}=near;$('detail').textContent=['Case '+p.join(', '),k=='crete'?'Montagne':k=='lac'?'Lac':labels[t.split('_')[0]],t.endsWith('HILLS')?'Collines':'',labels[f],labels[res]].filter(Boolean).join('   ·   ')}};
+draw()
+</script></html>

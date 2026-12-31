@@ -74,12 +74,18 @@ local function closeGreeting(id)
         exits[Locale.Lookup("LOC_DIPLO_CHOICE_"..suffix)] = true
     end
     local matched, goodbye, delegation, visible = false, false, false, 0
+    local passage, war = false, false
+    local apology, defiance = false, false
     for _,button in ipairs(stack:GetChildren()) do
         if not button:IsHidden() then
             visible = visible + 1
             for _,label in ipairs(button:GetChildren()) do
                 if label.GetText then
                     local text = label:GetText()
+                    if text == Locale.Lookup("LOC_DIPLO_WARNING_TOO_MANY_TROOPS_NEAR_ME_CHOICE_POSITIVE") then passage=true end
+                    if text == Locale.Lookup("LOC_DIPLO_WARNING_TOO_MANY_TROOPS_NEAR_ME_CHOICE_NEGATIVE") then war=true end
+                    if text == Locale.Lookup("LOC_DIPLO_WARNING_DONT_SETTLE_NEAR_ME_CHOICE_POSITIVE") then apology=true end
+                    if text == Locale.Lookup("LOC_DIPLO_WARNING_DONT_SETTLE_NEAR_ME_CHOICE_NEGATIVE") then defiance=true end
                     if exits[text] then matched = true end
                     if text == Locale.Lookup("LOC_DIPLO_CHOICE_EXIT") then goodbye = true end
                     if text == Locale.Lookup("LOC_DIPLO_DELEGATION_CHOICE_NEGATIVE") then delegation = true end
@@ -87,21 +93,45 @@ local function closeGreeting(id)
             end
         end
     end
-    if not matched and not (goodbye and (delegation or visible == 1)) then return false end
-    local target = nil
+    local border = ((passage and war) or (apology and defiance))
+        and visible == 2 and not GameConfiguration.IsAnyMultiplayer()
+    if not border and not matched and not (goodbye and (delegation or visible == 1)) then return false end
+    local sessions = {}
     for i=0,63 do
         if i ~= id and Players[i] then
             local session = DiplomacyManager.FindOpenSessionID(id,i)
             if session then
-                if target then return false end
                 local info = DiplomacyManager.GetSessionInfo(session)
                 if not info or info.ToPlayer ~= id or info.FromPlayer ~= i then return false end
-                target = session
+                sessions[#sessions+1] = {player=i, session=session}
+            end
+        end
+    end
+    local target
+    if #sessions==1 then
+        if border and Players[sessions[1].player]:IsHuman() then return false end
+        target=sessions[1].session
+    elseif #sessions>1 and not GameConfiguration.IsAnyMultiplayer() then
+        -- Plusieurs rencontres peuvent être en attente. Seul le dirigeant
+        -- actuellement affiché peut recevoir la réponse visible.
+        local label=ContextPtr:LookUpControl(path.."/LeaderResponseName")
+        if not label or not label:GetText() then return false end
+        for _,entry in ipairs(sessions) do
+            local leader=PlayerConfigurations[entry.player]:GetLeaderName()
+            local title=Locale.ToUpper(Locale.Lookup("LOC_DIPLOMACY_DEAL_OTHER_PLAYER_SAYS",leader))
+            if label:GetText()==title then
+                if target or Players[entry.player]:IsHuman() then return false end
+                target=entry.session
             end
         end
     end
     if not target then return false end
-    DiplomacyManager.CloseSession(target)
+    if border then
+        DiplomacyManager.AddResponse(target,id,"POSITIVE")
+        event(apology and "Frontiere IA : promesse de fonder plus loin" or "Frontiere IA : troupes de passage")
+    else
+        DiplomacyManager.CloseSession(target)
+    end
     return true
 end
 
@@ -126,7 +156,11 @@ local function settle(player,id,track,claimed)
     claimed=claimed or {}
     for _,u in player:GetUnits():Members() do
         if GameInfo.Units[u:GetType()].UnitType == "UNIT_SETTLER" and u:GetMovesRemaining()>0 then
-            if UnitManager.CanStartOperation(u,UnitOperationTypes.FOUND_CITY,nil,false) then
+            local history=strategy and CivBotSettlerHistory and CivBotSettlerHistory[id.."/"..u:GetID()]
+            local arrived=history and history.target and history.turn==Game.GetCurrentGameTurn()-1
+                and history.target==Map.GetPlot(u:GetX(),u:GetY()):GetIndex()
+            local canFound=UnitManager.CanStartOperation(u,UnitOperationTypes.FOUND_CITY,nil,false)
+            if canFound and (not strategy or arrived) then
                 UnitManager.RequestOperation(u,UnitOperationTypes.FOUND_CITY)
                 print("CIVACT|Fondation demandee en "..u:GetX()..","..u:GetY())
                 moved=true
@@ -153,6 +187,7 @@ local function settle(player,id,track,claimed)
                     end
                 end
                 recent.turn=turn
+                local previous=recent.target
                 recent.target=nil
                 table.insert(recent,here)
                 if #recent>4 then table.remove(recent,1) end
@@ -173,6 +208,7 @@ local function settle(player,id,track,claimed)
                     end
                 end
                 local best,score = nil,-math.huge
+                local sites,continuation={},nil
                 local function land(p)
                     return p and vis:IsRevealed(p:GetIndex()) and not p:IsWater()
                         and not p:IsImpassable() and (p:GetOwner()==-1 or p:GetOwner()==id)
@@ -187,7 +223,7 @@ local function settle(player,id,track,claimed)
                             if Map.GetPlotDistance(c:GetX(),c:GetY(),p:GetX(),p:GetY())<4 then safe=false end
                         end
                         local value = (p.IsFreshWater and p:IsFreshWater() and 4 or 0) - Map.GetPlotDistance(x,y,p:GetX(),p:GetY()) - penalty(p)
-                        if safe and value>score then
+                        if safe and value>-math.huge and (strategy or value>score) then
                             local op=UnitOperationTypes
                             local params={[op.PARAM_X]=p:GetX(),[op.PARAM_Y]=p:GetY()}
                             if UnitManager.CanStartOperation(u,op.MOVE_TO,nil,params) then
@@ -201,12 +237,37 @@ local function settle(player,id,track,claimed)
                                         value=value-2*math.max(0,(turns[#plots] or 1)-1)
                                     end
                                 end
+                                if strategy and value>-math.huge then
+                                    local food,prod=0,0
+                                    for direction=0,5 do
+                                        local adj=Map.GetAdjacentPlot(p:GetX(),p:GetY(),direction)
+                                        if adj and vis:IsRevealed(adj:GetIndex()) then
+                                            food=food+adj:GetYield(YieldTypes.FOOD)
+                                            prod=prod+adj:GetYield(YieldTypes.PRODUCTION)
+                                        end
+                                    end
+                                    local label=(p:IsFreshWater() and "FRESH" or "DRY")..
+                                        (Map.GetPlotDistance(x,y,p:GetX(),p:GetY())<=3 and "_NEAR" or "_FAR")..
+                                        (prod>=6 and "_PROD" or "_LOW")..(food>=9 and "_FOOD" or "_LEAN")
+                                    table.insert(sites,{plot=p,label=label,prior=value*.55+(food+prod)*.12})
+                                    if previous==p:GetIndex() then continuation=p end
+                                end
                                 if value>score then best,score=p,value end
                             end
                         end
                     end
                 end end
-                if best then
+                if strategy and #sites>0 then
+                    table.sort(sites,function(a,b) return a.prior>b.prior end)
+                    while #sites>6 do table.remove(sites) end
+                    if canFound then table.insert(sites,{plot=Map.GetPlot(x,y),label="HERE",prior=3}) end
+                    best=continuation or choose("SITE",sites).plot
+                end
+                if canFound and (not best or best:GetIndex()==here) then
+                    UnitManager.RequestOperation(u,UnitOperationTypes.FOUND_CITY)
+                    event("Fondation demandee en "..x..","..y)
+                    moved=true
+                elseif best then
                     local op=UnitOperationTypes
                     local params={[op.PARAM_X]=best:GetX(),[op.PARAM_Y]=best:GetY()}
                     recent.target=best:GetIndex()
@@ -302,9 +363,10 @@ local function capitalSite(unit,id)
     return best
 end
 
-local function main(mode, expected, choice, items, lan, soloOnline, pendingCut)
+local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, preset)
     local id = Game.GetLocalPlayer()
-    checkSession(id,lan,soloOnline)
+    if preset and GameConfiguration.IsAnyMultiplayer() then error("BOT exige le mode solo") end
+    checkSession(id,lan,soloOnline and not preset)
     if mode == "check" then return "OK" end
     if ContextPtr and (mode=="finish" or mode=="verify" or mode=="retry" or mode=="postcut" or mode=="travel") then
         local view=ContextPtr:LookUpControl("/InGame/NaturalWonderPopup")
@@ -406,10 +468,19 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut)
     local settler = GameInfo.Units.UNIT_SETTLER
     local expand = free and cities<7 and not units.UNIT_SETTLER and settler
         and city:GetPopulation()>=2 and q:CanProduce(settler.Hash,true) and q:CanProduce(settler.Hash,false)
-    local plans=plansFor(player,city,units,cities,expand,early)
+    local plans
+    if strategy and mode~="invest" and mode~="preview" then
+        expand=false
+        plans,mask=empirePlans(player,city,units,cities,items,mode=="act",choice)
+    else
+        plans=plansFor(player,city,units,cities,expand,early)
+    end
     local plan=city.GetID and plans[city:GetID()]
     if mode=="invest" then
         if not Game.IsAllowStrategicCommands(id) then return "NONE" end
+        if strategy and strategy.economy and items[choice] then
+            plans[city:GetID()]={name=items[choice]}
+        end
         return optional("achat",investment,player,units,plans,true) and "PURCHASE" or "NONE"
     end
     if mode=="preview" then
@@ -418,38 +489,42 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut)
         for _,p in pairs(plans) do table.insert(a,describePlan(p)) end
         return table.concat(a,";")
     end
-    local limits = {UNIT_WARRIOR=1,UNIT_SCOUT=1,UNIT_SLINGER=1}
-    local avoid = {BUILDING_GRANARY=true,BUILDING_WATER_MILL=true,BUILDING_ANCIENT_WALLS=true}
-    local available = false
-    for i,name in ipairs(items) do
-        local unit = name:sub(1,5) == "UNIT_"
-        local row
-        if unit then row = GameInfo.Units[name] else row = GameInfo.Buildings[name] end
-        -- Civ VI teste séparément les prérequis et les restrictions de production.
-        local ok = free and not expand and (not plan or plan.fallback) and row and not (early and avoid[name])
-                   and (not limits[name] or (units[name] or 0)<limits[name])
-                   and q:CanProduce(row.Hash, true)
-                   and q:CanProduce(row.Hash, false)
-        rows[i] = row
-        mask[i+1] = ok and 1 or 0
-        if ok then available = true end
-    end
-    -- Avant la Monnaie, ne pas laisser la capitale inactive faute de quartier.
-    if early and free and not expand and not available and not plan then
+    local available=false
+    if not strategy then
+        local limits = {UNIT_WARRIOR=1,UNIT_SCOUT=1,UNIT_SLINGER=1}
+        local avoid = {BUILDING_GRANARY=true,BUILDING_WATER_MILL=true,BUILDING_ANCIENT_WALLS=true}
         for i,name in ipairs(items) do
-            if (name=="BUILDING_GRANARY" or name=="BUILDING_WATER_MILL") and eligible(q,rows[i]) then
-                mask[i+1]=1
-                available=true
+            local unit = name:sub(1,5) == "UNIT_"
+            local row
+            if unit then row = GameInfo.Units[name] else row = GameInfo.Buildings[name] end
+            -- Civ VI teste séparément les prérequis et les restrictions de production.
+            local ok = free and not expand and (not plan or plan.fallback) and row and not (early and avoid[name])
+                       and (not limits[name] or (units[name] or 0)<limits[name])
+                       and q:CanProduce(row.Hash, true)
+                       and q:CanProduce(row.Hash, false)
+            rows[i] = row
+            mask[i+1] = ok and 1 or 0
+            if ok then available = true end
+        end
+        -- Avant la Monnaie, ne pas laisser la capitale inactive faute de quartier.
+        if early and free and not expand and not available and not plan then
+            for i,name in ipairs(items) do
+                if (name=="BUILDING_GRANARY" or name=="BUILDING_WATER_MILL") and eligible(q,rows[i]) then
+                    mask[i+1]=1
+                    available=true
+                end
             end
         end
+        mask[1] = available and 0 or 1
+        if available then plan=nil end
     end
-    mask[1] = available and 0 or 1
-    if available then plan=nil end
     if mode == "act" then
         -- La croissance ou un chantier peuvent se terminer entre la lecture et l'ordre.
         -- Réévaluer avant tout envoi, puis vérifier le véritable chantier par son hash.
         local original=choice
-        if expand then
+        if strategy then
+            if not plan then choice=0 end
+        elseif expand then
             choice=#items+1
             items[choice]="UNIT_SETTLER"
             rows[choice]=settler
@@ -486,14 +561,19 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut)
                 "CIVIC_CRAFTSMANSHIP","CIVIC_STATE_WORKFORCE","CIVIC_POLITICAL_PHILOSOPHY",
                 "CIVIC_GAMES_RECREATION","CIVIC_DEFENSIVE_TACTICS","CIVIC_FEUDALISM"}
             for c in GameInfo.Civics() do table.insert(priorities,c.CivicType) end
-            for _,key in ipairs(priorities) do
+            local options,seen={},{}
+            for i,key in ipairs(priorities) do
                 local c=GameInfo.Civics[key]
-                if c and not culture:HasCivic(c.Index) and culture:CanProgress(c.Index) then
-                    UI.RequestPlayerOperation(id,op.PROGRESS_CIVIC,{
-                        [op.PARAM_CIVIC_TYPE]=c.Hash,[op.PARAM_INSERT_MODE]=op.VALUE_EXCLUSIVE})
-                    print("CIVACT|Dogme demande "..c.CivicType)
-                    break
+                if c and not seen[key] and not culture:HasCivic(c.Index) and culture:CanProgress(c.Index) then
+                    seen[key]=true
+                    table.insert(options,{label=key,row=c,prior=i<=9 and 1 or 0})
                 end
+            end
+            local pick=strategy and choose("CIVIC",options) or options[1]
+            if pick then
+                UI.RequestPlayerOperation(id,op.PROGRESS_CIVIC,{
+                    [op.PARAM_CIVIC_TYPE]=pick.row.Hash,[op.PARAM_INSERT_MODE]=op.VALUE_EXCLUSIVE})
+                event("Dogme demande "..pick.label)
             end
         end
         if plan then

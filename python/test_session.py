@@ -31,10 +31,14 @@ class SessionTest(unittest.TestCase):
     def test_auto(self):
         self.run_session(True)
 
-    def run_session(self, auto):
+    def test_replay(self):
+        self.run_session(True, 6)
+
+    def run_session(self, auto, attempts=1):
         from training.train import main
         from sb3_contrib import MaskablePPO
         source = Path("checkpoints/simulation/capital_v1.zip").resolve()
+        folder = Path("checkpoints/live/empire" if auto else "checkpoints/live")
         turn = 1
 
         def command(game, mode, expected=-1, action=0):
@@ -42,24 +46,54 @@ class SessionTest(unittest.TestCase):
             self.assertEqual(game.lan, not auto)
             self.assertEqual(game.solo_online, auto)
             if mode=="check":
+                game.context = 7
                 return "OK"
             if mode in ("poll","start"):
-                return (f"{turn},3,2,5,0,0,8,7,3,4,5|0,0,1,0,0,0,0,0,0,0,0|"
+                legal = {2,11,12} if auto and turn>1 else {2}
+                mask = ",".join("1" if i in legal else "0" for i in range(len(game.items)))
+                return (f"{turn},3,2,5,0,0,8,7,3,4,5|{mask}|"
                         f"{1+int(turn>=22)},{8+int(turn>=10)},4,3,1,0,0,0|"+("TECH_CURRENCY" if turn>=14 else ""))
             self.assertEqual(turn,expected)
             if mode=="act":
+                if attempts > 1:
+                    self.assertTrue(replay.path.exists())
+                if auto and turn>1:
+                    self.assertIn(action,(2,11,12))
+                    if turn==2:
+                        game.decision("IA TECH 1 TECH_MINING=0.5,TECH_POTTERY=0.5")
+                    return "PLAN|"+game.items[action]+"|11"
                 self.assertEqual(action,2)
                 return "BUILD"
             if mode=="explore":
                 return "READY"
-            self.assertEqual(mode,"finish")
+            self.assertEqual(mode,"verify" if auto and turn>1 else "finish")
             turn += 1
             return "END"
 
+        from bridge.replay import Replay, IDENTITY
+        replay = Replay(Path("."))
+        def menu(game, context, code):
+            nonlocal turn
+            if code == IDENTITY:
+                return f"{turn}|123|456"
+            self.assertIn(replay.path.stem, code)
+            if "Network.SaveGame" in code:
+                self.assertEqual(turn, 1)
+                self.assertFalse(replay.path.exists())
+                replay.path.write_bytes(b"CIV6"+bytes(2000))
+                return "SAVING"
+            self.assertIn("Network.LoadGame", code)
+            self.assertEqual(turn, 61)
+            self.assertTrue(any(folder.glob("*.zip")))
+            turn = 1
+            return "LOADING"
+
         with tempfile.TemporaryDirectory() as root, chdir(root), redirect_stdout(StringIO()), \
              patch.object(LiveGame,"command",command), patch("bridge.live.time.sleep"), \
+             patch("bridge.replay.Replay", return_value=replay), patch("bridge.replay.menu", menu), \
+             patch("bridge.replay.enable_start", return_value=True), \
              patch("bridge.launch.launch") as launch, \
-             patch("sys.argv",["train","--live","--auto" if auto else "--lan","--resume",str(source),"--steps","60"]):
+             patch("sys.argv",["train","--live","--auto" if auto else "--lan","--resume",str(source),"--steps","60","--attempts",str(attempts)]):
             main()
             self.assertEqual(turn,61)
             log = next(Path("logs/parties").glob("*.txt")).read_text(encoding="utf-8")
@@ -71,17 +105,34 @@ class SessionTest(unittest.TestCase):
             if auto:
                 import json
                 from training.report import scores
-                launch.assert_called_once()
+                self.assertEqual([call.kwargs["reloading"] for call in launch.call_args_list],
+                                 [False] + [True]*(attempts-1))
+                self.assertEqual(len(list(Path("logs/parties").glob("*.jsonl"))), attempts)
                 path = next(Path("logs/parties").glob("*.jsonl"))
                 rows = [json.loads(s) for s in path.read_text(encoding="utf-8").splitlines()]
                 self.assertEqual(rows[1]["choice"], "BUILDING_MONUMENT")
+                self.assertEqual(rows[2]["decisions"][0]["group"], "TECH")
+                self.assertIn("UNIT_SETTLER",rows[2]["options"])
                 self.assertAlmostEqual(scores(path,60)[8], rows[9]["reward"]+.05)
                 self.assertIn("Rapport traité",log)
                 with self.assertRaises(ValueError):
                     scores(path,61)
-            save = next(Path("checkpoints/live").glob("*.zip"))
+            saves = sorted(folder.glob("*.zip"))
+            self.assertEqual(len(saves), min(attempts,3))
+            if attempts > 1:
+                import csv
+                summary = next(Path("logs/parties").glob("*.csv"))
+                with summary.open(encoding="utf-8-sig") as stream:
+                    rows = list(csv.DictReader(stream, delimiter=";"))
+                self.assertEqual([r["modele"] for r in rows], [p.name for p in saves]+[saves[-1].name]*3)
+                self.assertEqual([r["phase"] for r in rows], ["apprentissage"]*3+["validation"]*3)
+                self.assertTrue(all(r["choix_capitale"]=="59" and r["autres_choix"]=="1" for r in rows))
+                self.assertEqual(next((folder/"best").glob("*.zip")).read_bytes(), saves[-1].read_bytes())
+            save = saves[-1]
             trained, initial = MaskablePPO.load(save), MaskablePPO.load(source)
-            self.assertEqual(trained.num_timesteps, initial.num_timesteps+60)
+            if auto:
+                self.assertGreater(trained.preferences["TECH_TECH_MINING"],0)
+            self.assertEqual(trained.num_timesteps, initial.num_timesteps+60*len(saves))
             self.assertTrue(any(not a.equal(b) for a,b in
                                 zip(trained.policy.parameters(), initial.policy.parameters())))
 

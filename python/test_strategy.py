@@ -68,6 +68,17 @@ class StrategyTest(unittest.TestCase):
         cost=0
         policyPlan(p,0,false,true,plans)
         assert(orders==1)
+        strategy={seed=123,weights={}}
+        p.RequestPolicyChanges=function(_,clear,add)
+            assert(#clear==2 and add[0]~=add[1])
+            orders=orders+1
+        end
+        policyPlan(p,0,false,true,plans)
+        assert(orders==2)
+        local seed=strategy.seed
+        cost=50
+        policyPlan(p,0,false,true,plans)
+        assert(orders==2 and strategy.seed==seed)
         """)
 
     def test_confirm_cut_before_end(self):

@@ -202,6 +202,8 @@ local function route(player,id,u)
         end
     end
     local best,score=nil,-math.huge
+    local classes={}
+    local learn=strategy and strategy.economy
     for _,other in ipairs(PlayerManager.GetAlive()) do
         local owner=other:GetID()
         if owner==id or player:GetDiplomacy():HasMet(owner) then
@@ -211,7 +213,7 @@ local function route(player,id,u)
                     [op.PARAM_X1]=u:GetX(),[op.PARAM_Y1]=u:GetY()}
                 if PlayersVisibility[id]:IsRevealed(Map.GetPlot(city:GetX(),city:GetY()):GetIndex())
                     and m:CanStartRoute(id,a,owner,b) and UnitManager.CanStartOperation(u,op.MAKE_TRADE_ROUTE,nil,p) then
-                    if owner==id and b==capital:GetID() then
+                    if not learn and owner==id and b==capital:GetID() then
                         UnitManager.RequestOperation(u,op.MAKE_TRADE_ROUTE,p)
                         event("Route demandee "..origin:GetName().." vers "..capital:GetName())
                         return true
@@ -222,10 +224,22 @@ local function route(player,id,u)
                         value=value+w*(m:CalculateOriginYieldFromPotentialRoute(id,a,owner,b,y)
                             +m:CalculateOriginYieldFromPath(id,a,owner,b,y))
                     end
-                    if value>score then best,score={params=p,name=city:GetName()},value end
+                    if learn then
+                        local key=owner~=id and "FOREIGN" or (b==capital:GetID() and "CAPITAL" or "DOMESTIC")
+                        if not classes[key] or value>classes[key].value then
+                            classes[key]={label=key,params=p,name=city:GetName(),value=value,prior=value*.2}
+                        end
+                    elseif value>score then best,score={params=p,name=city:GetName()},value end
                 end
             end
         end
+    end
+    if learn then
+        local choices={}
+        for _,k in ipairs({"CAPITAL","DOMESTIC","FOREIGN"}) do
+            if classes[k] then table.insert(choices,classes[k]) end
+        end
+        if #choices>0 then best=choose("TRADE",choices) end
     end
     if best then
         UnitManager.RequestOperation(u,op.MAKE_TRADE_ROUTE,best.params)
@@ -261,11 +275,16 @@ local function investment(player,units,plans,apply)
     end
     for _,plan in pairs(plans) do if plan.name=="UNIT_TRADER" then need=false end end
     local best,value=nil,0
+    local learn=apply and strategy and strategy.economy
+    local offers={}
     local function consider(city,params,cost,score,reason)
-        if cost and cost>0 and cost<=budget and score>value
+        if cost and cost>0 and cost<=budget and (learn or score>value)
             and CityManager.CanStartCommand(city,cmd.PURCHASE,false,params,true) then
-            best={city=city,params=params,reason=reason.." cout "..cost.." "..city:GetName()}
-            value=score
+            local label=reason:sub(1,5)=="case " and "PLOT" or reason
+            local item={city=city,params=params,reason=reason.." cout "..cost.." "..city:GetName(),
+                        label=label,prior=score/60-cost*.002}
+            if learn and (not offers[label] or item.prior>offers[label].prior) then offers[label]=item end
+            if score>value then best,value=item,score end
         end
     end
     for _,city in player:GetCities():Members() do
@@ -277,6 +296,29 @@ local function investment(player,units,plans,apply)
                 [cmd.PARAM_MILITARY_FORMATION_TYPE]=formation},cost,90,"UNIT_TRADER")
         end
         local d=plans[city:GetID()]
+        if learn then
+            local queue=city:GetBuildQueue():GetCurrentProductionTypeHash()
+            local formation=MilitaryFormationTypes.STANDARD_MILITARY_FORMATION
+            for _,key in ipairs({"BUILDING_GRANARY","BUILDING_WATER_MILL","BUILDING_LIBRARY",
+                    "BUILDING_MARKET","BUILDING_WORKSHOP","BUILDING_AMPHITHEATER","BUILDING_UNIVERSITY","UNIT_BUILDER"}) do
+                local unit=key=="UNIT_BUILDER"
+                local row=unit and GameInfo.Units[key] or GameInfo.Buildings[key]
+                if row and row.Hash~=queue and (not d or d.name~=key)
+                    and (not unit or (units.UNIT_BUILDER or 0)<count) then
+                    local params={[cmd.PARAM_YIELD_TYPE]=YieldTypes.GOLD}
+                    local cost
+                    if unit then
+                        params[cmd.PARAM_UNIT_TYPE]=row.Hash
+                        params[cmd.PARAM_MILITARY_FORMATION_TYPE]=formation
+                        cost=gold:GetPurchaseCost(YieldTypes.GOLD,row.Hash,formation)
+                    else
+                        params[cmd.PARAM_BUILDING_TYPE]=row.Hash
+                        cost=gold:GetPurchaseCost(YieldTypes.GOLD,row.Hash)
+                    end
+                    consider(city,params,cost,45+city:GetPopulation()*3,key)
+                end
+            end
+        end
         local targets=CityManager.GetCommandTargets(city,cmd.PURCHASE,{[cmd.PARAM_PLOT_PURCHASE]=true})
         for _,i in pairs(targets and targets[CityCommandResults.PLOTS] or {}) do
             local p=Map.GetPlotByIndex(i)
@@ -307,6 +349,15 @@ local function investment(player,units,plans,apply)
                 end
             end
         end
+    end
+    if learn and best then
+        local choices={{label="SAVE",prior=.7}}
+        local keys={}
+        for key in pairs(offers) do table.insert(keys,key) end
+        table.sort(keys)
+        for _,key in ipairs(keys) do table.insert(choices,offers[key]) end
+        best=choose("INVEST",choices)
+        if best.label=="SAVE" then return end
     end
     if best and apply then
         CityManager.RequestCommand(best.city,cmd.PURCHASE,best.params)

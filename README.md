@@ -1,16 +1,143 @@
 # CivBot – session de 60 tours
 
+## Bassin V2 et campagne hybride
+
+### Continents · mode M
+
+Le mode **M** de `Lancer_CivBot.cmd` lance 256 simulations de 60 tours sans démarrer le jeu. Pour reproduire le premier lot avec les mêmes rapports et le même modèle, utiliser depuis `python` la commande suivante.
+
+    python -m training.continents --seed 731745 --games 256 --batch 16
+
+Chaque lancement de M reprend le dernier `continents/candidat.zip` validé en simulation. En son absence, il utilise le modèle de départ du mode hybride. Si un nouveau modèle progresse sur les cartes de sélection et obtient un gain positif mais incertain sur les cartes de test, `progression.json` permet de poursuivre cette piste au lot suivant. La référence à battre reste le dernier modèle validé. Un gain supérieur à la marge à 95 % est nécessaire pour le remplacer. Une piste qui régresse est abandonnée. Ces décisions interviennent en fin de lot.
+
+Pour suivre les progrès, lire `delta` et `margin95` dans `bilan.json`. Les cartes changent entre les lots, donc les scores bruts de deux lots ne sont pas directement comparables. `reference.zip` conserve le modèle à battre et `initial.zip` le point de départ si celui-ci est différent. Les compteurs `tours_depart` et `tours_selection` incluent les tours hérités du modèle précédent. Seuls les tours jusqu’à la meilleure étape sélectionnée sont repris.
+
+Le [générateur](python/env/continents.py) crée des mondes cylindriques de 84 × 54 hexagones. Des champs interpolés à plusieurs échelles dessinent les terres, les chaînes de montagnes et le climat. La latitude, l’humidité et la température modulent les biomes. Le drainage suit des chemins vers les étendues d’eau. Les ressources respectent les associations terrain ou végétation du cache local. Le générateur choisit huit départs majeurs et douze cités-États en tenant compte des rendements et de l’espacement.
+
+Les autres civilisations occupent leurs sites et limitent l’expansion sans jouer de tours. Les rivières sont représentées par des cases, les unités se déplacent par voie terrestre et le simulateur ne lit pas les cartes du jeu. Les graines sont propres à Bassin. Les paramètres `sea`, `temperature`, `rainfall` et `age` se règlent avec `BasinV2Env(profile={"economy":5,"climate":{"sea":0.62,"rainfall":0.4}})`.
+
+Les résultats sont dans `python/checkpoints/bassin_v2/continents`. Chaque lot contient une carte interactive `atlas.html` issue du premier essai de test, les graines de monde et les types de départ dans `parties.csv`, les 128 comparaisons dans `comparaison.csv` et le bilan de contrôle dans `controle.json`. Pour retrouver un monde d’entraînement, utiliser `Continents(int(graine_monde), fertile=depart=="fertile")`. Les 64 cartes de sélection sont distinctes des 128 cartes de test.
+
+M entraîne sur la nouvelle géographie même si le contrôle la refuse. Dans ce cas les paramètres expérimentaux restent isolés. V et H évaluent la version 6 et conservent le profil précédent en cas de régression. Le champion réel reste soumis à la comparaison dans Civ VI.
+
+### Économie de l’empire
+
+Le profil 6 de M suit le trésor, les achats, les routes et les activités de chaque ville. Le bot peut épargner, acheter un bâtiment, un bâtisseur ou un négociant. Il conserve 100 pièces d’or après un achat. Le coût simulé en or est une estimation à partir du coût de production. Dans Civ VI, le mode H interroge le jeu pour connaître le prix et la disponibilité. Il peut aussi acheter des cases.
+
+Les routes terrestres intérieures utilisent les quartiers de la destination. Les cités-États simulées ont seulement un centre-ville pour le calcul des rendements étrangers. Les négociants sont réaffectés à l’expiration de leur route. La durée reste simplifiée. Les bâtisseurs tiennent compte des technologies, des rendements, du logement et des ressources de luxe. Chaque type de luxe exploité est réparti en priorité entre les villes en déficit. Un doublon n’ajoute pas de bonus.
+
+Le nouveau score `economy_v1` est commun aux entraînements M, V et aux nouveaux cycles H. Il attribue à la production et à la science un poids de 1, à la culture 0,8 et au revenu net 0,45. La population et le surplus de nourriture de la capitale complètent ces mesures, car les anciens rapports réels ne détaillent pas toutes les villes. Chaque tour rapporte 12 % de la variation de cet indice et 0,6 % de son niveau, avec des pénalités pour les déficits et la famine. Ces coefficients sont des choix d’entraînement. Les scores antérieurs ne sont pas directement comparables. Une reprise H conserve le barème initial jusqu’à la fin du cycle.
+
+Dans le dossier daté du mode M, ouvrir `atlas.html` et déplacer le curseur pour suivre l’économie au fil des tours. Le fichier `economie.csv` compare le modèle initial et le modèle sélectionné sur les mêmes cartes de test. Les colonnes cumulées additionnent les rendements observés sur 60 tours. Le fichier `bilan.json` contient les moyennes et la marge de validation.
+
+### Règles du préréglage BOT
+
+Le profil économique 3 cible *Gathering Storm* en vitesse **En ligne**. Depuis le dossier `python`, la commande `python -m training.check_rules` compare les paramètres de référence au fichier local `DebugGameplay.sqlite`. Le cache reflète le dernier jeu chargé. Pour vérifier une autre configuration, charger d’abord la partie correspondante. La commande accepte aussi `--db chemin` et lit la base en mémoire sans modifier le jeu.
+
+Les paramètres numériques de [online_rules.py](python/env/online_rules.py) proviennent des tables `GameSpeeds`, `GlobalParameters`, `Units`, `Buildings`, `Technologies`, `Civics` et `ModifierArguments`. Le facteur de vitesse vaut 50 %. Bassin arrondit les coûts à l’entier inférieur. Les colons et bâtisseurs utilisent un compteur de productions terminées dans tout l’empire. Les coefficients appris ne changent plus les prix connus.
+
+La [Civilopedia sur la croissance](https://civilopedia.app/civilization/6/gathering-storm/en-US/concepts/cities-12/) décrit les pénalités de logement. Le [calcul du seuil alimentaire](https://forums.civfanatics.com/threads/population-growth-formula.694910/) reprend les trois constantes de la base locale. La [capacité en quartiers](https://civilopedia.app/civilization/6/gathering-storm/en-US/concepts/cities-10/) augmente aux populations 1, 4, 7 et suivantes. [Ilkum](https://civilopedia.app/civilization/6/gathering-storm/en-US/governments/policy-ilkum/) accélère les bâtisseurs. Servage ajoute deux charges.
+
+### Terrain, quartiers et bâtiments
+
+Le profil économique 4 utilise [les paramètres extraits](python/env/map_data.json) du cache Gameplay de Gathering Storm. Depuis `python`, lancer `python -m training.map_data` pour comparer les données installées au fichier du projet. Pour examiner un autre cache, utiliser `python -m training.map_data --db chemin --export comparaison.json`. Le jeu reste fermé. Un changement du cache ne remplace jamais automatiquement les paramètres du simulateur.
+
+Le calcul additionne les rendements du terrain, de la végétation, de la ressource et de l’aménagement, puis applique les interactions des bâtiments de la ville qui travaille la case. Les citoyens ne peuvent pas se partager une case. Le modèle suppose des villes antiques de Trajan à pleine loyauté, avec un monument à la fondation. Il tient compte des prérequis, de l’entretien, du bonus du moulin pour le blé, le riz et le maïs et de la capacité commerciale commune du marché et du phare.
+
+Les cinq quartiers simulés ont un coût initial de 54 en vitesse standard et une remise possible de 40 % dans le cache. Le calcul du prix à la pose utilise la [formule de progression mesurée par la communauté](https://sullla.com/Civ6/rbmod.html) et une [approximation de la remise par type de quartier](https://note.com/nasu_g/n/nad803ed82b75?hl=en). Le nombre de technologies et de dogmes vient de la base locale. L’arbre simplifié, les arrondis et la date de réévaluation de la remise peuvent produire des écarts. Les quartiers présents et les constructions en cours entrent dans le calcul. Un prix déjà fixé reste stable.
+
+La géographie et les ressources sont générées et ne reproduisent pas la carte réelle. Le modèle utilise les lacs pour représenter l’eau navigable. La diplomatie, les achats, les interactions de spécialistes et les déclencheurs des recherches restent incomplets. Les coefficients appris ajustent les rendements agrégés de chaque ville. Les versions précédentes restent rejouables. Les modes V et H évaluent la version 6 sur 108 graines appariées par type de départ et conservent le profil précédent si l’erreur augmente sur les cartes de contrôle ou d’ajustement. Le nombre de sauvegardes réelles de contrôle figure dans `control_maps`, la proposition écartée dans `rejected_profile`.
+
+### Lancement et validation
+
+Dans **Lancer_CivBot.cmd**, **V** lance le recalibrage et 256 parties hors jeu par lots de 16. **H** répète des cycles hybrides jusqu’à Ctrl+C. Pour H, utiliser Steam connecté, FireTuner activé, la configuration solo BOT sans barbares, et partir du jeu fermé ou du menu principal. Arrêter toute autre boucle CivBot auparavant. Le programme sauvegarde le départ du tour 1 une fois et le recharge entre les essais. L’arrêt peut laisser la partie en cours à l’écran. Revenir au menu avant une nouvelle campagne.
+
+Chaque cycle hybride comprend les étapes suivantes.
+
+1. Lire jusqu’à 60 rapports BOT complets et regrouper les essais par sauvegarde du tour 1. Dès deux départs distincts, le programme réserve pour le contrôle le quart des départs les plus anciens, avec un minimum de un. Chaque carte pèse autant, quel que soit le nombre de répétitions. Sur trois périodes de 20 tours, il compare le nombre de villes, la production, la science, la culture et le revenu par ville, ainsi que le surplus alimentaire positif et la population de la capitale.
+2. Ajuster les rendements et les coûts par type de départ. Le profil fertile correspond à un surplus initial de nourriture d’au moins 3. Si les deux profils existent, les simulations tirent chacun avec une probabilité de 50 %. Le contrôle utilise le profil correspondant au premier tour réel. Les rendements évoluent progressivement et les premières villes ont un seuil de croissance réduit avec la version 2 de l’économie. Les coûts restent des estimations sensibles aux achats, aux coupes et aux bonus. Le réglage précédent est conservé si l’erreur moyenne augmente sur les cartes de contrôle ou sur les cartes d’ajustement avec une nouvelle série de graines. L’entraînement utilise ensuite 64 cartes de sélection et 128 cartes de test distinctes.
+3. Jouer une partie réelle d’apprentissage de 60 tours. La première campagne peut partir du candidat déjà validé par V. Aux cycles suivants, la simulation repart du champion hybride. Si le nouveau modèle ne franchit pas le seuil du test simulé, l’apprentissage réel reprend la version antérieure.
+4. Comparer les modèles figés en trois paires de parties réelles, avec la même carte et la même graine IA au sein de chaque paire. L’ordre de passage alterne. Le candidat doit gagner au moins deux paires et obtenir une meilleure moyenne. Ce filtre reste indicatif sur une seule carte.
+5. Archiver le gagnant, recalibrer avec les nouveaux rapports et recommencer. Une interruption avant la décision conserve le champion précédent. Les choix 6 et 7 gardent leurs propres archives.
+
+Un cycle par défaut représente **sept parties réelles**, soit environ une heure si une partie prend huit minutes. Pour limiter le nombre de cycles, exécuter depuis le dossier python
+
+    python -m training.hybrid --cycles 1 --games 256 --batch 16 --pairs 3
+    python -m training.hybrid --offline --games 256 --batch 16 --seed 384
+
+Les résultats sont dans **python/checkpoints/bassin_v2**. Le fichier **calibrage.json** décrit les mesures, les échantillons et les écarts. **candidat.zip** est la version validée en simulation et **champion.zip** la référence retenue après comparaison dans le jeu. Les sous-dossiers datés contiennent le bilan, les CSV, une trace de carte et, en mode hybride, les fichiers **apprentissage.json**, **essais.json**, **decision.json** et **calibrage_apres.json**. Les observations réelles détaillées restent dans **python/logs/parties**.
+
+### Ce que représente la V2
+
+La carte procédurale comporte 469 hexagones. Le terrain modifie le coût des trajets et les routes accélèrent les déplacements. Chaque citoyen travaille au plus une case. Les logements freinent la croissance, les activités influencent les rendements et les quartiers bénéficient de leur voisinage. Les équipes d’aménagement ont des charges et les liaisons commerciales expirent. Les 15 recherches et 12 dogmes forment deux arbres avec des réductions de coût liées aux actions réalisées. Trois rôles de gouverneurs, trois panthéons et trois cités partenaires produisent des bonus économiques.
+
+La V2 garde des règles simplifiées. L’IA apprend les choix compatibles avec CivBot. Les affectations des citoyens, les emplacements des quartiers, les gouverneurs, les panthéons et les émissaires suivent des règles locales. Les trajets et les coûts ne reproduisent pas exactement ceux de Civ VI. Il n’y a ni combat, ni diplomatie complète, ni rendu graphique. Les scores des modes 8 et V proviennent de simulateurs différents et ne sont pas directement comparables.
+
+## Bassin, entraînement économique hors jeu
+
+Le **choix 8** de **Lancer_CivBot.cmd** entraîne le modèle sur 1 024 parties de 60 tours, par lots de 16 sur le processeur. Il fonctionne sans Steam, Civ VI ni FireTuner. Il reprend le candidat de Bassin s'il existe, sinon le dernier modèle de l'empire, puis à défaut le modèle classique ou celui de simulation. Une nouvelle graine est choisie à chaque lancement.
+
+Bassin est un simulateur abstrait de bourgs qui partagent une caisse d'investissement. Les crues, les terrains, la croissance, les équipes de travaux et les délais de transport modifient les rendements. Le bot décide de l'expansion, des investissements locaux, de la recherche et des priorités collectives. Les identifiants de CivBot assurent la compatibilité des observations, des actions et des préférences. Les coûts, effets et conditions de déblocage sont propres à cette simulation. Les combats, l'exploration, la diplomatie, les déplacements case par case et l'affichage sont exclus.
+
+Chaque exécution crée un dossier daté dans **python/checkpoints/eco**. Le fichier **parties.csv** contient les scores et rendements de chaque entraînement, **exemple.jsonl** détaille les 60 tours d'un test et **comparaison.csv** compare les résultats du modèle de départ et du modèle sélectionné. Les lots partagent une politique PPO et les mises à jour des autres décisions sont moyennées entre les cartes.
+
+La sélection périodique utilise 64 cartes fixes. Le test final utilise 128 autres cartes avec les mêmes tirages initiaux pour les deux versions. Le candidat remplace uniquement **checkpoints/eco/candidat.zip** si son gain moyen dépasse 1,96 fois l'erreur standard des écarts appariés. Ce seuil est indicatif. Le résultat concerne uniquement Bassin. Les archives de jeu restent séparées.
+
+Le **choix 9** teste ce candidat dans une vraie partie solo BOT de 60 tours, sans mise à jour ni écrasement du modèle en jeu. Comme pour le choix 6, partir du menu principal ou du jeu fermé. Le rapport est dans **python/logs/parties**. Les choix 6 et 7 gardent leur sélection habituelle de modèles.
+
+Exemple depuis le dossier python pour imposer la source, la durée et les tirages
+
+    python -m training.eco --games 1024 --batch 16 --turns 60 --seed 73 --resume checkpoints/simulation/capital_v1.zip
+
+Le nombre de parties doit être un multiple de la taille du lot. Pour poursuivre ensuite l'apprentissage en jeu à partir du candidat, utiliser explicitement la commande suivante. Les nouveaux modèles de cette commande rejoignent les archives de l'empire.
+
+    python -m training.train --live --auto --steps 60 --attempts 0 --resume checkpoints/eco/candidat.zip
+
+## Rejouer la même carte
+
+Avec FireTuner activé, partir du menu principal ou du jeu fermé. Dans **Lancer_CivBot.cmd**, le **choix 7** charge la configuration solo **BOT** puis sauvegarde le tour 1 avant le premier ordre. Chaque série possède sa propre sauvegarde locale **CivBot_T1_….Civ6Save**, dans les sauvegardes solo de Civ VI. Le programme vérifie la présence du fichier et la stabilité de sa taille et de sa date de modification.
+
+Après 60 transitions, le bot traite le rapport puis recharge le départ si un nouvel essai est prévu. La progression de la carte est remplacée à chaque reprise. Le modèle appris est conservé. Le programme vérifie le tour, le dirigeant et les graines de la carte et du jeu. Le score peut baisser sur un essai.
+
+**Ctrl+C** interrompt la boucle. Un nouveau lancement du choix 7 crée une nouvelle série sur une nouvelle carte. Pour limiter la série à six essais et garder le dernier à l'écran, lancer depuis le dossier python
+
+    python -m training.train --live --auto --steps 60 --attempts 6
+
+Le CSV de la série dans **python/logs/parties** compare les scores, le nombre de villes et les rendements finaux avec le nom de chaque rapport et du modèle produit. Les journaux et modèles s'accumulent à chaque essai. Le choix 6 conserve le mode à essai unique.
+
+## Entraînement et comparaison des modèles
+
+Les modes 6 et 7 utilisent un catalogue étendu. Au premier lancement, le bot reprend les poids du dernier modèle classique disponible, réduit l’influence de ses anciennes préférences et initialise les nouvelles entrées et sorties. Il garde les anciens fichiers intacts. Le modèle de la capitale tient compte des rendements de l’empire, du nombre de villes, de colons et de bâtisseurs et de la découverte de la Monnaie.
+
+- La capitale choisit avec PPO parmi les productions disponibles, y compris les colons, bâtisseurs, commerçants, bâtiments et cinq types de quartiers. Un campus peut précéder la plateforme commerciale.
+- Les autres villes choisissent parmi les mêmes productions selon leur population et les possibilités locales. Les emplacements des quartiers sont calculés par les règles de voisinage. Les ordres concurrents réservent les cases et les unités déjà en file comptent pour les plafonds.
+- Pour chaque colon après le départ, le bot compare jusqu’à six sites accessibles connus, plus la case actuelle si la fondation y est autorisée. Il apprend des préférences selon l'eau douce, la distance et les rendements alentour.
+- La recherche, les dogmes et les cartes politiques sont choisis parmi les options disponibles. Les changements payants restent exclus. Les cartes tiennent compte des chantiers de colons et de bâtisseurs.
+- Ces décisions hors capitale utilisent des probabilités ajustées selon les récompenses futures, avec une référence par tour apprise au fil des parties. Ces préférences sont enregistrées dans la même archive que PPO. La production, les objectifs du bot et les choix de l’IA restent soumis aux contraintes du jeu.
+
+Le fichier JSONL indique les options de la capitale dans `options` et les autres choix dans `decisions`, avec leurs probabilités et un indice `selected` qui commence à zéro. Le CSV distingue le nombre de tours où la capitale avait plusieurs possibilités et le nombre de décisions supplémentaires. Plusieurs décisions peuvent avoir lieu au même tour.
+
+Le mode 7 alterne trois parties d’apprentissage et trois parties de validation sans mise à jour. Pour une série limitée, les essais restants sont consacrés à l’apprentissage si le groupe de validation ne peut pas être terminé. Les validations utilisent les mêmes trois graines IA à chaque comparaison. Le moteur du jeu peut encore produire des différences. Les scores moyens et la meilleure archive de chaque série se trouvent dans **python/checkpoints/live/empire/best**. Seuls les groupes complets sont classés. La première moyenne sert de référence, une évolution est mesurable après deux groupes, soit douze parties. Une progression sur cette carte ne garantit pas une progression sur d’autres cartes.
+
+Pour repartir explicitement du meilleur modèle d’une série, lancer depuis le dossier python en remplaçant le nom du fichier par celui enregistré
+
+    python -m training.train --live --auto --steps 60 --attempts 0 --resume checkpoints/live/empire/best/CivBot_T1_IDENTIFIANT.zip
+
 ## Lancement automatique
 
-Activer FireTuner dans Civ VI puis redémarrer le jeu si nécessaire. Avec Steam connecté et Civ VI fermé ou au menu principal, ouvrir **Lancer_CivBot.cmd** et choisir **6**. Le programme ouvre le jeu via Steam si FireTuner est inaccessible, puis demande une nouvelle carte solo avec Trajan (Rome), à la vitesse En ligne. Les autres paramètres sont ceux par défaut du jeu. Il refuse de prendre la main sur une partie déjà ouverte.
+Les modes 6 et 7 activent le démarrage automatique intégré à Civ VI avant la création et chaque rechargement. Le jeu valide ainsi « Commencer » ou « Continuer » sans souris. Le bot vérifie que le jeu ne demande plus cette validation au tour 1, puis rétablit le réglage précédent.
 
-Le lancement attend jusqu'à environ six minutes. Valider si nécessaire les fenêtres de Steam ou du jeu. Si FireTuner ne donne pas accès au menu, créer la partie manuellement et utiliser le choix 4. Le lancement depuis le menu reste à confirmer en conditions réelles.
+Activer FireTuner dans Civ VI puis redémarrer le jeu si nécessaire. Avec Steam connecté et Civ VI fermé ou au menu principal, ouvrir **Lancer_CivBot.cmd** et choisir **6**. Le programme ouvre le jeu via Steam si FireTuner est inaccessible. Il refuse de prendre la main sur une partie déjà ouverte.
+
+Les choix **6 et 7** exigent une configuration solo enregistrée sous **BOT** dans Civ VI, avec les barbares désactivés. Le programme recherche `BOT.Civ6Cfg` dans le dossier des sauvegardes solo et demande à Civ VI de charger cette configuration. Il vérifie l'absence de barbares avant la création et au tour 1. En cas d'échec, la session s'arrête. La vitesse et le dirigeant sélectionnés sont conservés. Si le dirigeant est vide ou aléatoire standard, le programme choisit Trajan. Les graines sont renouvelées au début de chaque série. Les essais suivants du choix 7 utilisent directement la sauvegarde du tour 1.
+
+Le lancement attend jusqu'à environ six minutes. Valider si nécessaire les fenêtres de Steam ou du jeu. Si FireTuner ne donne pas accès au menu, créer la partie manuellement et utiliser le choix 4.
 
 Le choix 6 joue **60 tours** et laisse la carte ouverte au début du tour 61. Il ne poursuit pas jusqu'à une victoire. Pour une autre durée, depuis le dossier python, utiliser par exemple `python -m training.train --live --auto --steps 100` (minimum 2).
 
 Dans **python/logs/parties**, deux fichiers portent le même nom daté. Le **.txt** donne les observations, les ordres et le bilan. Le **.jsonl** contient une ligne initiale puis une ligne par transition confirmée. Par exemple, la ligne du tour 11 indique le choix du modèle au tour 10, l'ordre retenu après application des règles, la récompense brute et l'état observé au tour 11. Elle comprend les rendements, l'or par tour, les villes, la population de la capitale, les déblocages et les détails transmis par le jeu.
 
-À la fin, le programme relit le rapport local et vérifie la continuité des tours. Il ajoute à chaque récompense 0,05 fois la variation de la somme production + science + culture de l'empire, avec une correction limitée à ±0,5 par tour. PPO utilise ces scores avec les observations et actions gardées en mémoire. Le programme effectue une mise à jour sur la session entière et enregistre une nouvelle archive dans **python/checkpoints/live**. La session suivante reprend la dernière archive. Aucun envoi externe. En cas d'interruption avant la fin, les rapports partiels restent disponibles mais ne suffisent pas à reprendre l'apprentissage. Seule la production de la capitale est apprise.
+À la fin, le programme relit le rapport local et vérifie la continuité des tours. Il ajoute à chaque récompense 0,05 fois la variation de la somme production + science + culture de l'empire, avec une correction limitée à ±0,5 par tour. PPO utilise ces scores avec les observations et actions gardées en mémoire. Chaque partie d’entraînement complète produit une archive dans **python/checkpoints/live/empire**. La session suivante reprend la dernière archive d’entraînement. Aucun envoi externe. En cas d'interruption avant la fin, les rapports partiels restent disponibles mais ne suffisent pas à reprendre l'apprentissage.
 
 ## Lancement manuel
 
@@ -26,11 +153,13 @@ Chaque session crée un fichier daté dans **python/logs/parties**. Les lignes s
 
 Le fichier **bilan_initial_T60.txt** reconstitue la partie précédente. Les chiffres de cette partie portent seulement sur la capitale. Les nouveaux journaux donnent la production cumulée des villes et la science et la culture du joueur.
 
-## Décisions
+## Déplacements et règles du mode manuel
 
 Les colons en expansion demandent au moteur de Civ VI un trajet vers le site choisi. Ils évitent les destinations déjà demandées par les bâtisseurs et les personnages illustres du tour. Une destination qui bloque un colon est écartée pendant trois tours. Le bot vérifie la position et les points de mouvement (PM) après les ordres. Si une unité a avancé et dépensé des PM, il peut poursuivre son trajet. À destination, il tente la fondation, l'aménagement ou l'activation si le jeu l'autorise. Les lignes « PM » du journal indiquent le solde avant et après le déplacement. Une unité peut garder des PM si la prochaine case coûte trop cher. Les unités militaires en exploration restent pilotées par Civ VI.
 
 Le bot utilise la commande de fermeture du jeu lorsqu'une découverte de merveille naturelle bloque les déplacements ou la fin du tour. Chaque fermeture est consignée dans le journal.
+
+Les priorités de production et de recherche décrites ci-dessous concernent les modes manuels. Les modes automatiques conservent les règles de déplacement, de commerce et d’aménagement.
 
 Le guerrier de départ compte dans le plafond de un guerrier vivant. Un remplacement est possible après perte. Un seul éclaireur et un seul frondeur peuvent être entretenus par ces choix de production. Les unités déjà présentes restent en place. Le bot privilégie un colon dès que la capitale peut le produire, tant que l’empire possède moins de sept villes et aucun colon libre. Les colons cherchent un site connu et tentent de fonder sur une case autorisée. Leur déplacement est rudimentaire, sans escorte ni planification des dangers. Une ville peut rester sans production faute de choix admissible.
 

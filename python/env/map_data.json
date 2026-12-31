@@ -1,0 +1,574 @@
+{
+  "adjacency": {
+    "District_Culture": [
+      1,
+      2
+    ],
+    "District_Gold": [
+      1,
+      2
+    ],
+    "District_Production": [
+      1,
+      2
+    ],
+    "District_Science": [
+      1,
+      2
+    ],
+    "Harbor_City_Gold": [
+      2,
+      1
+    ],
+    "Harbor_Gold": [
+      2,
+      1
+    ],
+    "Minel_HalfProduction": [
+      1,
+      2
+    ],
+    "Mountains_Science1": [
+      1,
+      1
+    ],
+    "Quarry_Production": [
+      1,
+      1
+    ],
+    "River_Gold": [
+      2,
+      1
+    ]
+  },
+  "districts": {
+    "DISTRICT_CAMPUS": [
+      54,
+      40
+    ],
+    "DISTRICT_COMMERCIAL_HUB": [
+      54,
+      40
+    ],
+    "DISTRICT_HARBOR": [
+      54,
+      40
+    ],
+    "DISTRICT_INDUSTRIAL_ZONE": [
+      54,
+      40
+    ],
+    "DISTRICT_THEATER": [
+      54,
+      40
+    ]
+  },
+  "economics": {
+    "CITY_POP_PER_AMENITY": 2,
+    "PURCHASE_DIVISOR": 5,
+    "TRADE_ROUTE_BASE_RANGE": 15,
+    "TRADE_ROUTE_TURN_DURATION_BASE": 20
+  },
+  "extra_tech": {
+    "TECH_ARCHERY": 50,
+    "TECH_CONSTRUCTION": 200,
+    "TECH_HORSEBACK_RIDING": 120
+  },
+  "happiness": [
+    [
+      null,
+      -7,
+      -100.0,
+      -40.0
+    ],
+    [
+      -6,
+      -5,
+      -100.0,
+      -30.0
+    ],
+    [
+      -4,
+      -3,
+      -30.0,
+      -20.0
+    ],
+    [
+      -2,
+      -1,
+      -15.0,
+      -10.0
+    ],
+    [
+      0,
+      2,
+      0.0,
+      0.0
+    ],
+    [
+      3,
+      4,
+      10.0,
+      10.0
+    ],
+    [
+      5,
+      null,
+      20.0,
+      20.0
+    ]
+  ],
+  "housing": {
+    "CAMP": 0.5,
+    "FARM": 0.5,
+    "LUMBER_MILL": 0.0,
+    "MINE": 0.0,
+    "PASTURE": 0.5,
+    "PLANTATION": 0.5,
+    "QUARRY": 0.0
+  },
+  "luxuries": {
+    "COTTON": 4,
+    "FURS": 4,
+    "SALT": 4,
+    "SPICES": 4,
+    "WHALES": 4
+  },
+  "modifiers": {
+    "LIGHTHOUSE_COAST_FOOD": 1,
+    "LIGHTHOUSE_TRADE_ROUTE_CAPACITY": 1,
+    "MARKET_TRADE_ROUTE_CAPACITY": 1,
+    "MONUMENT_CULTURE_AT_FULL_LOYALTY": 1,
+    "SURPLUS_LOGISTICS_EXTRA_GROWTH": 20,
+    "SURPLUS_LOGISTICS_TRADE_ROUTE_FOOD": 2,
+    "WATERMILL_ADDMAIZEYIELD": 1,
+    "WATERMILL_ADDRICEFOOD": 1,
+    "WATERMILL_ADDWHEATYIELD": 1
+  },
+  "navigation": 120,
+  "opening": {
+    "UNIT_SCOUT": 30,
+    "UNIT_SLINGER": 35
+  },
+  "placements": {
+    "FEATURE_FLOODPLAINS": [
+      "COTTON",
+      "WHEAT"
+    ],
+    "FEATURE_FOREST": [
+      "DEER",
+      "FURS",
+      "SPICES"
+    ],
+    "FEATURE_JUNGLE": [
+      "BANANAS",
+      "SPICES"
+    ],
+    "FEATURE_MARSH": [
+      "RICE"
+    ],
+    "FEATURE_REEF": [
+      "FISH"
+    ],
+    "TERRAIN_COAST": [
+      "CRABS",
+      "FISH",
+      "WHALES"
+    ],
+    "TERRAIN_DESERT": [
+      "SALT"
+    ],
+    "TERRAIN_DESERT_HILLS": [
+      "COPPER",
+      "SHEEP"
+    ],
+    "TERRAIN_GRASS": [
+      "COTTON",
+      "HORSES",
+      "MAIZE",
+      "RICE",
+      "STONE"
+    ],
+    "TERRAIN_GRASS_HILLS": [
+      "COPPER",
+      "SHEEP",
+      "STONE"
+    ],
+    "TERRAIN_PLAINS": [
+      "COTTON",
+      "HORSES",
+      "MAIZE",
+      "SALT",
+      "WHEAT"
+    ],
+    "TERRAIN_PLAINS_HILLS": [
+      "COPPER",
+      "SHEEP"
+    ],
+    "TERRAIN_SNOW_HILLS": [
+      "COPPER"
+    ],
+    "TERRAIN_TUNDRA": [
+      "DEER",
+      "FURS",
+      "SALT"
+    ],
+    "TERRAIN_TUNDRA_HILLS": [
+      "COPPER",
+      "DEER",
+      "SHEEP"
+    ]
+  },
+  "population": {
+    "CULTURE_PERCENTAGE_YIELD_PER_POP": 30,
+    "SCIENCE_PERCENTAGE_YIELD_PER_POP": 50,
+    "YIELD_FOOD_CITY_TERRAIN_REPLACE": 2,
+    "YIELD_PRODUCTION_CITY_TERRAIN_REPLACE": 1
+  },
+  "projects": {
+    "BUILDING_AMPHITHEATER": {
+      "maintenance": 1,
+      "requires": [
+        "CIVIC_DRAMA_POETRY",
+        "DISTRICT_THEATER"
+      ]
+    },
+    "BUILDING_GRANARY": {
+      "maintenance": 0,
+      "requires": [
+        "TECH_POTTERY"
+      ]
+    },
+    "BUILDING_LIBRARY": {
+      "maintenance": 1,
+      "requires": [
+        "TECH_WRITING",
+        "DISTRICT_CAMPUS"
+      ]
+    },
+    "BUILDING_LIGHTHOUSE": {
+      "maintenance": 0,
+      "requires": [
+        "TECH_CELESTIAL_NAVIGATION",
+        "DISTRICT_HARBOR"
+      ]
+    },
+    "BUILDING_MARKET": {
+      "maintenance": 0,
+      "requires": [
+        "TECH_CURRENCY",
+        "DISTRICT_COMMERCIAL_HUB"
+      ]
+    },
+    "BUILDING_MONUMENT": {
+      "maintenance": 0,
+      "requires": []
+    },
+    "BUILDING_UNIVERSITY": {
+      "maintenance": 2,
+      "requires": [
+        "TECH_EDUCATION",
+        "DISTRICT_CAMPUS",
+        "BUILDING_LIBRARY"
+      ]
+    },
+    "BUILDING_WATER_MILL": {
+      "maintenance": 0,
+      "requires": [
+        "TECH_THE_WHEEL",
+        "RIVER"
+      ]
+    },
+    "BUILDING_WORKSHOP": {
+      "maintenance": 1,
+      "requires": [
+        "TECH_APPRENTICESHIP",
+        "DISTRICT_INDUSTRIAL_ZONE"
+      ]
+    },
+    "DISTRICT_CAMPUS": {
+      "maintenance": 1,
+      "requires": [
+        "TECH_WRITING"
+      ]
+    },
+    "DISTRICT_COMMERCIAL_HUB": {
+      "maintenance": 0,
+      "requires": [
+        "TECH_CURRENCY"
+      ]
+    },
+    "DISTRICT_HARBOR": {
+      "maintenance": 0,
+      "requires": [
+        "TECH_CELESTIAL_NAVIGATION"
+      ]
+    },
+    "DISTRICT_INDUSTRIAL_ZONE": {
+      "maintenance": 1,
+      "requires": [
+        "TECH_APPRENTICESHIP"
+      ]
+    },
+    "DISTRICT_THEATER": {
+      "maintenance": 1,
+      "requires": [
+        "CIVIC_DRAMA_POETRY"
+      ]
+    }
+  },
+  "requirements": {
+    "CAMP": "TECH_ANIMAL_HUSBANDRY",
+    "FARM": null,
+    "LUMBER_MILL": "TECH_CONSTRUCTION",
+    "MINE": "TECH_MINING",
+    "PASTURE": "TECH_ANIMAL_HUSBANDRY",
+    "PLANTATION": "TECH_IRRIGATION",
+    "QUARRY": "TECH_MINING"
+  },
+  "trade": {
+    "DISTRICT_CAMPUS": {
+      "food": [
+        1.0,
+        0.0
+      ],
+      "science": [
+        0.0,
+        1.0
+      ]
+    },
+    "DISTRICT_CITY_CENTER": {
+      "food": [
+        1.0,
+        0.0
+      ],
+      "gold": [
+        0.0,
+        3.0
+      ],
+      "production": [
+        1.0,
+        0.0
+      ]
+    },
+    "DISTRICT_COMMERCIAL_HUB": {
+      "gold": [
+        0.0,
+        3.0
+      ],
+      "production": [
+        1.0,
+        0.0
+      ]
+    },
+    "DISTRICT_HARBOR": {
+      "gold": [
+        0.0,
+        3.0
+      ],
+      "production": [
+        1.0,
+        0.0
+      ]
+    },
+    "DISTRICT_INDUSTRIAL_ZONE": {
+      "production": [
+        1.0,
+        1.0
+      ]
+    },
+    "DISTRICT_THEATER": {
+      "culture": [
+        0.0,
+        1.0
+      ],
+      "food": [
+        1.0,
+        0.0
+      ]
+    }
+  },
+  "tree_size": [
+    77,
+    61
+  ],
+  "unlock": [
+    "TECH_FLIGHT",
+    "TECH_WRITING",
+    "TECH_CURRENCY",
+    "TECH_MATHEMATICS",
+    "TECH_BRONZE_WORKING",
+    "CIVIC_GAMES_RECREATION",
+    "CIVIC_STATE_WORKFORCE",
+    "TECH_CELESTIAL_NAVIGATION",
+    "TECH_ASTROLOGY",
+    "TECH_APPRENTICESHIP",
+    "CIVIC_MYSTICISM",
+    "CIVIC_DRAMA_POETRY",
+    "CIVIC_NATURAL_HISTORY"
+  ],
+  "yields": {
+    "BUILDING_AMPHITHEATER": {
+      "culture": 2
+    },
+    "BUILDING_GRANARY": {
+      "food": 1
+    },
+    "BUILDING_LIBRARY": {
+      "science": 2
+    },
+    "BUILDING_LIGHTHOUSE": {},
+    "BUILDING_MARKET": {
+      "gold": 2
+    },
+    "BUILDING_MONUMENT": {
+      "culture": 1
+    },
+    "BUILDING_PALACE": {
+      "culture": 1,
+      "gold": 5,
+      "production": 2,
+      "science": 2
+    },
+    "BUILDING_UNIVERSITY": {
+      "science": 4
+    },
+    "BUILDING_WATER_MILL": {
+      "food": 1,
+      "production": 1
+    },
+    "BUILDING_WORKSHOP": {
+      "production": 3
+    },
+    "FEATURE_FLOODPLAINS": {
+      "food": 2
+    },
+    "FEATURE_FOREST": {
+      "production": 1
+    },
+    "FEATURE_JUNGLE": {
+      "food": 1
+    },
+    "FEATURE_MARSH": {
+      "food": 1
+    },
+    "FEATURE_OASIS": {
+      "food": 3,
+      "gold": 1
+    },
+    "FEATURE_REEF": {
+      "food": 1,
+      "production": 1
+    },
+    "IMPROVEMENT_CAMP": {
+      "gold": 2
+    },
+    "IMPROVEMENT_FARM": {
+      "food": 1
+    },
+    "IMPROVEMENT_LUMBER_MILL": {
+      "production": 2
+    },
+    "IMPROVEMENT_MINE": {
+      "production": 1
+    },
+    "IMPROVEMENT_PASTURE": {
+      "production": 1
+    },
+    "IMPROVEMENT_PLANTATION": {
+      "gold": 2
+    },
+    "IMPROVEMENT_QUARRY": {
+      "production": 1
+    },
+    "RESOURCE_BANANAS": {
+      "food": 1
+    },
+    "RESOURCE_COPPER": {
+      "gold": 2
+    },
+    "RESOURCE_COTTON": {
+      "gold": 3
+    },
+    "RESOURCE_CRABS": {
+      "gold": 2
+    },
+    "RESOURCE_DEER": {
+      "production": 1
+    },
+    "RESOURCE_FISH": {
+      "food": 1
+    },
+    "RESOURCE_FURS": {
+      "food": 1,
+      "gold": 1
+    },
+    "RESOURCE_HORSES": {
+      "food": 1,
+      "production": 1
+    },
+    "RESOURCE_MAIZE": {
+      "gold": 2
+    },
+    "RESOURCE_RICE": {
+      "food": 1
+    },
+    "RESOURCE_SALT": {
+      "food": 1,
+      "gold": 1
+    },
+    "RESOURCE_SHEEP": {
+      "food": 1
+    },
+    "RESOURCE_SPICES": {
+      "food": 2
+    },
+    "RESOURCE_STONE": {
+      "production": 1
+    },
+    "RESOURCE_WHALES": {
+      "gold": 1,
+      "production": 1
+    },
+    "RESOURCE_WHEAT": {
+      "food": 1
+    },
+    "TERRAIN_COAST": {
+      "food": 1,
+      "gold": 1
+    },
+    "TERRAIN_DESERT": {},
+    "TERRAIN_DESERT_HILLS": {
+      "production": 1
+    },
+    "TERRAIN_GRASS": {
+      "food": 2
+    },
+    "TERRAIN_GRASS_HILLS": {
+      "food": 2,
+      "production": 1
+    },
+    "TERRAIN_OCEAN": {
+      "food": 1
+    },
+    "TERRAIN_PLAINS": {
+      "food": 1,
+      "production": 1
+    },
+    "TERRAIN_PLAINS_HILLS": {
+      "food": 1,
+      "production": 2
+    },
+    "TERRAIN_SNOW": {},
+    "TERRAIN_SNOW_HILLS": {
+      "production": 1
+    },
+    "TERRAIN_TUNDRA": {
+      "food": 1
+    },
+    "TERRAIN_TUNDRA_HILLS": {
+      "food": 1,
+      "production": 1
+    }
+  }
+}

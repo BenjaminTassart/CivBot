@@ -1,5 +1,6 @@
 """Adaptateur FireTuner local pour une partie solo déjà chargée."""
 import re
+import random
 import socket
 import struct
 import time
@@ -10,10 +11,13 @@ class LiveGame:
     def __init__(self, items):
         self.items = items
         self.script = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8-sig")
-                                for name in ("development.lua","empire.lua","capital.lua"))
+                                for name in ("strategy.lua","development.lua","empire.lua","capital.lua"))
+        self.strategy = None
+        self.decisions = []
         self.sock = None
         self.lan = False
         self.solo_online = False
+        self.preset = False
         self.journal = None
         self.expand = False
         self.busy = False
@@ -21,11 +25,31 @@ class LiveGame:
         self.disaster_context = None
         self.wonder_context = None
         self.can_invest = False
+        self.economy = False
         self.pending_cut = -1
 
     def note(self, message):
         if self.journal:
             self.journal.write("  " + message)
+
+    def configure_strategy(self, weights, seed):
+        self.rng = random.Random(seed)
+        if any(not re.fullmatch(r"[a-zA-Z0-9_]+", k) or not -4 <= v <= 4 for k,v in weights.items()):
+            raise ValueError("Préférences de stratégie invalides")
+        self.strategy = ",".join(f'["{k}"]={float(v)}' for k,v in weights.items())
+
+    def decision(self, message):
+        _, group, index, details = message.split()
+        names, probs = [], []
+        for pair in details.split(","):
+            label, probability = pair.split("=")
+            names.append(label)
+            probs.append(float(probability))
+        selected = int(index)-1
+        if not 0 <= selected < len(names) or abs(sum(probs)-1) > .001:
+            raise ValueError("Choix de stratégie invalide")
+        self.decisions.append(dict(group=group, choices=names, probabilities=probs, selected=selected))
+        self.note(f"IA {group} → {names[selected]} ({len(names)} options)")
 
     def close(self):
         if self.sock:
@@ -84,8 +108,14 @@ class LiveGame:
         catalog = "{" + ",".join(f'"{item}"' for item in self.items[1:]) + "}"
         # Les arguments viennent du catalogue local et du numéro de tour validé.
         call = (f'pcall(main,"{mode}",{int(turn)},{int(action)},{catalog},'
-                f'{str(self.lan).lower()},{str(self.solo_online).lower()},{int(self.pending_cut)})')
-        code = self.script + f'\nlocal ok,r={call}\nprint("CIVRL|"..tostring(ok).."|"..tostring(r))'
+                f'{str(self.lan).lower()},{str(self.solo_online).lower()},{int(self.pending_cut)},'
+                f'{str(self.preset).lower()})')
+        config = ""
+        if self.strategy is not None:
+            draw = mode in ("act","explore") or (self.economy and mode=="invest")
+            seed = self.rng.randrange(1,2147483647) if draw else 1
+            config = f'\nstrategy={{seed={seed},economy={str(self.economy).lower()},weights={{{self.strategy}}}}}'
+        code = self.script + config + f'\nlocal ok,r={call}\nprint("CIVRL|"..tostring(ok).."|"..tostring(r))'
         context = self.context
         if mode in ("disaster", "wonder"):
             context = self.wonder_context if mode == "wonder" else self.disaster_context
@@ -124,7 +154,11 @@ class LiveGame:
             self.sock.settimeout(max(.1, deadline-time.monotonic()))
             msg = self._receive()
             if msg.startswith("O") and "CIVACT|" in msg:
-                self.note(msg.split("CIVACT|",1)[1].strip())
+                message = msg.split("CIVACT|",1)[1].strip()
+                if message.startswith("IA ") and self.strategy is not None:
+                    self.decision(message)
+                else:
+                    self.note(message)
             if msg.startswith("O") and "CIVRL|" in msg:
                 status, result = msg.split("CIVRL|", 1)[1].strip().split("|", 1)
                 if status != "true":
@@ -210,6 +244,8 @@ class LiveGame:
                 self.plan = extra[2] if len(extra)>2 else ""
                 if len(extra)>3:
                     data["details"] = extra[3].split(";")
+                    data["empire"]["batisseurs"] = next((int(s.split()[1]) for s in data["details"]
+                                                          if s.startswith("Batisseurs ")), 0)
                     self.can_invest = any(s.startswith("Or ") for s in data["details"])
                 if self.journal:
                     self.journal.observe(data)
@@ -220,6 +256,7 @@ class LiveGame:
         return self.read(founding=True)
 
     def advance(self, turn, action):
+        self.decisions = []
         name = self.items[action]
         if self.expand:
             if action != 0:
@@ -230,7 +267,7 @@ class LiveGame:
         print(f"Tour {turn}  {name}", flush=True)
         self.last_order = name
         self.note(f"Décision T{turn} — {name}")
-        if self.can_invest and self.command("invest", turn) == "PURCHASE":
+        if self.can_invest and self.command("invest", turn, action if self.economy else 0) == "PURCHASE":
             # La production est recalculée par act après le traitement de l'achat.
             time.sleep(.65)
         result = self.command("act", turn, action)
@@ -253,7 +290,9 @@ class LiveGame:
         # avant de demander la fin du tour. Ne jamais rejouer la production.
         phase = "explore"
         self.pending_cut = -1
-        for _ in range(75):
+        # Une scène diplomatique peut retarder la confirmation de la file.
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
             time.sleep(.2)
             result = self.command(phase, turn, action)
             if phase in ("explore", "travel") and result.startswith("TRAVEL|"):
@@ -286,4 +325,4 @@ class LiveGame:
                 continue
             if result != "WAIT":
                 break
-        raise RuntimeError("Production ou fin de tour non confirmée")
+        raise RuntimeError(f"Production ou fin de tour non confirmée (T{turn}, {phase}, {result})")

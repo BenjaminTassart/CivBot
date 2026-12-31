@@ -5,28 +5,37 @@ import numpy as np
 from gymnasium import spaces
 from bridge.protocol import decode_game_state
 from env.reward import RewardCalculator
+from env import economic_score
 
 # Indices persistants, indépendants des DLC et de l'ordre des tables GameInfo.
 ITEMS = ("PASS", "BUILDING_GRANARY", "BUILDING_MONUMENT", "BUILDING_WATER_MILL",
          "BUILDING_LIBRARY", "BUILDING_ANCIENT_WALLS", "UNIT_SCOUT",
          "UNIT_SLINGER", "UNIT_WARRIOR", "BUILDING_MARKET", "BUILDING_WORKSHOP")
 YIELDS = ("food", "production", "culture", "science", "gold")
+EMPIRE_ITEMS = ITEMS + (
+    "UNIT_SETTLER", "UNIT_BUILDER", "UNIT_TRADER", "DISTRICT_CAMPUS",
+    "DISTRICT_COMMERCIAL_HUB", "DISTRICT_INDUSTRIAL_ZONE", "DISTRICT_THEATER",
+    "DISTRICT_HARBOR", "BUILDING_LIGHTHOUSE", "BUILDING_AMPHITHEATER",
+    "BUILDING_UNIVERSITY")
 
 
 class Civ6Env(gym.Env):
-    def __init__(self, driver=None):
+    def __init__(self, driver=None, *, empire=False):
         super().__init__()
+        self.items = EMPIRE_ITEMS if empire else ITEMS
         if driver is None:
             from bridge.live import LiveGame
-            driver = LiveGame(ITEMS)
+            driver = LiveGame(self.items)
         self.driver = driver
-        self.action_space = spaces.Discrete(len(ITEMS))
-        self.observation_space = spaces.Box(-1, 1, (10 + len(ITEMS),), np.float32)
+        self.economic_score=False
+        self.action_space = spaces.Discrete(len(self.items))
+        size = 10 + len(self.items) + (7 if empire else 0)
+        self.observation_space = spaces.Box(-1, 1, (size,), np.float32)
         self.reward_calc = RewardCalculator()
 
     def _observe(self, raw):
         mask = raw["action_mask"]
-        if len(mask) != len(ITEMS) or not any(mask) or any(x not in (0, 1) for x in mask):
+        if len(mask) != len(self.items) or not any(mask) or any(x not in (0, 1) for x in mask):
             raise ValueError(f"Masque invalide {mask}")
         self.mask = np.array(mask, dtype=bool)
         self.empire = raw.get("empire")
@@ -37,7 +46,13 @@ class Civ6Env(gym.Env):
         features = [self.state.turn / 250, city.population / 15, city.food_surplus / 6,
                     self.state.gold_per_turn / 20, float(self.phase_c)]
         features.extend(getattr(city.yields, k) / 15 for k in YIELDS)
-        return np.clip(np.array(features + list(mask), dtype=np.float32), -1, 1)
+        features.extend(mask)
+        if self.items == EMPIRE_ITEMS:
+            e = self.empire
+            features.extend([e["villes"]/10, e["production"]/150, e["science"]/100,
+                             e["culture"]/80, e["colons"]/3, e.get("batisseurs",0)/5,
+                             float("TECH_CURRENCY" in self.unlocked)])
+        return np.clip(np.array(features, dtype=np.float32), -1, 1)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
@@ -59,7 +74,7 @@ class Civ6Env(gym.Env):
         if raw["turn"] != previous.turn + 1:
             raise RuntimeError("Tour inattendu, transition ignorée.")
         obs = self._observe(raw)
-        reward, info = self.reward_calc.compute_reward(self.state, ITEMS[action], action)
+        reward, info = self.reward_calc.compute_reward(self.state, self.items[action], action)
         # Attendre la fin d'un chantier est obligatoire. Aucune pénalité.
         growth = self.state.cities[0].population - previous.cities[0].population
         reward = 10 * reward + 0.3 * growth
@@ -76,7 +91,13 @@ class Civ6Env(gym.Env):
             if "CIVIC_FEUDALISM" in gains and self.state.turn < 45:
                 reward += 5 if self.state.turn < 35 else 3
         reward = float(np.clip(reward, -5, 5))
-        info["action"] = getattr(self.driver, "last_order", None) or ITEMS[action]
+        if self.economic_score and empire and self.empire:
+            before=economic_score.output(empire,previous.cities[0],previous.gold_per_turn)
+            after=economic_score.output(self.empire,self.state.cities[0],self.state.gold_per_turn)
+            reward=economic_score.reward(before,after,self.state.gold_per_turn,self.state.cities[0].food_surplus)
+            info["objective"]="economy_v1"
+        info["action"] = getattr(self.driver, "last_order", None) or self.items[action]
+        info["decisions"] = getattr(self.driver, "decisions", [])
         if getattr(self.driver, "journal", None):
             self.driver.note(f"Récompense du tour {previous.turn} : {reward:+.3f}")
         info.update(turn=self.state.turn, reward=reward)

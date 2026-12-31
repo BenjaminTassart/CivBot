@@ -25,7 +25,7 @@ local function policyPlan(player,id,expanding,apply,plans,cities,units)
             local queue=city:GetBuildQueue()
             local h=queue:GetCurrentProductionTypeHash()
             workers=workers or (plan and plan.name=="UNIT_BUILDER") or h==GameInfo.Units.UNIT_BUILDER.Hash
-            expanding=expanding or h==GameInfo.Units.UNIT_SETTLER.Hash
+            expanding=expanding or (plan and plan.name=="UNIT_SETTLER") or h==GameInfo.Units.UNIT_SETTLER.Hash
             for i=1,queue:GetSize()-1 do
                 local entry=queue:GetAt(i)
                 local row=entry and entry.UnitType and GameInfo.Units[entry.UnitType]
@@ -72,15 +72,24 @@ local function policyPlan(player,id,expanding,apply,plans,cities,units)
             local kind=GameInfo.GovernmentSlots[k:GetSlotType(slot)].GovernmentSlotType
             local wild=kind=="SLOT_WILDCARD"
             if wild==(pass==2) then
+                local choices,seen={},{}
                 for _,name in ipairs(priority) do
                     local row=GameInfo.Policies[name]
-                    if row and not used[name] and (wild or row.GovernmentSlotType==kind)
-                       and k:IsPolicyUnlocked(row.Hash) and not k:IsPolicyObsolete(row.Hash) then
-                        used[name]=true
-                        add[slot]=GameInfo.Types[name].Hash
-                        table.insert(names,name)
-                        break
+                    if row and not seen[name] and not used[name] and (wild or row.GovernmentSlotType==kind)
+                       and k:IsPolicyUnlocked(row.Hash) and not k:IsPolicyObsolete(row.Hash)
+                       and (not k.IsPolicyBanned or not k:IsPolicyBanned(row.Hash))
+                       and (not k.CanPolicyBeSlotted or k:CanPolicyBeSlotted(row.Hash)) then
+                        seen[name]=true
+                        table.insert(choices,{label=name,prior=#choices==0 and 1.4 or 0})
+                        if not strategy or not apply then break end
                     end
+                end
+                local group=kind..(expanding and "_EXPAND" or workers and "_WORK" or "_BASE")
+                local pick=strategy and apply and choose(group,choices) or choices[1]
+                if pick then
+                    used[pick.label]=true
+                    add[slot]=GameInfo.Types[pick.label].Hash
+                    table.insert(names,pick.label)
                 end
             end
         end
@@ -140,6 +149,83 @@ local function simple(city,rows,name,key)
         return {name=name,hash=row.Hash,params={[key]=row.Hash,
             [CityOperationTypes.PARAM_INSERT_MODE]=CityOperationTypes.VALUE_APPEND}}
     end
+end
+
+-- Les deux politiques (capitale et autres villes) utilisent les mêmes contrôles.
+local function empirePlans(player,capital,units,cities,items,apply,choice)
+    local op=CityOperationTypes
+    local plans,claimed,mask,counts={},{},{},{}
+    local list={capital}
+    local trade=player:GetTrade()
+    local limits={UNIT_SETTLER=2,UNIT_TRADER=trade:GetOutgoingRouteCapacity(),
+        UNIT_BUILDER=math.max(2,cities),UNIT_SCOUT=1,UNIT_WARRIOR=1,UNIT_SLINGER=1}
+    for name in pairs(limits) do counts[name]=units[name] or 0 end
+    for _,c in player:GetCities():Members() do
+        if c:GetID()~=capital:GetID() then table.insert(list,c) end
+        local queue=c:GetBuildQueue()
+        local h=queue:GetCurrentProductionTypeHash()
+        for name in pairs(limits) do
+            local unit=GameInfo.Units[name]
+            if unit and h==unit.Hash then counts[name]=counts[name]+1 end
+        end
+        for i=1,queue:GetSize()-1 do
+            local entry=queue:GetAt(i)
+            local row=entry and entry.UnitType and GameInfo.Units[entry.UnitType]
+            if row and limits[row.UnitType] then counts[row.UnitType]=counts[row.UnitType]+1 end
+        end
+    end
+    local yields={DISTRICT_CAMPUS=YieldTypes.SCIENCE,DISTRICT_COMMERCIAL_HUB=YieldTypes.GOLD,
+        DISTRICT_INDUSTRIAL_ZONE=YieldTypes.PRODUCTION,DISTRICT_THEATER=YieldTypes.CULTURE,
+        DISTRICT_HARBOR=YieldTypes.GOLD}
+    for index,c in ipairs(list) do
+        local options,chosen={},nil
+        local free=c:GetBuildQueue():GetSize()==0
+        for i,name in ipairs(items) do
+            local p
+            if free and (not limits[name] or counts[name]<limits[name]) then
+                if yields[name] then
+                    p=district(c,name,yields[name],claimed)
+                elseif name:sub(1,5)=="UNIT_" then
+                    if name~="UNIT_SETTLER" or c:GetPopulation()>=2 then
+                        p=simple(c,GameInfo.Units,name,op.PARAM_UNIT_TYPE)
+                    end
+                else
+                    p=simple(c,GameInfo.Buildings,name,op.PARAM_BUILDING_TYPE)
+                end
+            end
+            if index==1 then mask[i+1]=p and 1 or 0 end
+            if p then
+                p.city=c
+                p.label=name
+                p.prior=math.min(1.5,(p.bonus or 0)*.35)
+                if name=="UNIT_SETTLER" and cities<5 then p.prior=1.5 end
+                if name=="UNIT_BUILDER" and counts[name]==0 then p.prior=1.2 end
+                table.insert(options,p)
+                if index==1 and i==choice then chosen=p end
+            end
+        end
+        if index==1 then
+            mask[1]=#options==0 and 1 or 0
+            if not apply then return plans,mask end
+            -- L'état peut changer après un achat ou une croissance.
+            chosen=chosen or options[1]
+        else
+            chosen=choose(c:GetPopulation()<3 and "CITY_NEW" or "CITY_GROWN",options)
+        end
+        if free and not chosen and GameInfo.Projects then
+            for _,name in ipairs({"PROJECT_ENHANCE_DISTRICT_CAMPUS","PROJECT_ENHANCE_DISTRICT_COMMERCIAL_HUB",
+                "PROJECT_ENHANCE_DISTRICT_INDUSTRIAL_ZONE","PROJECT_ENHANCE_DISTRICT_THEATER"}) do
+                chosen=simple(c,GameInfo.Projects,name,op.PARAM_PROJECT_TYPE)
+                if chosen then chosen.city=c; break end
+            end
+        end
+        if chosen then
+            plans[c:GetID()]=chosen
+            if chosen.index then claimed[chosen.index]=true end
+            if limits[chosen.name] then counts[chosen.name]=counts[chosen.name]+1 end
+        end
+    end
+    return plans,mask
 end
 
 local function plansFor(player,capital,units,cities,expand,early)
@@ -247,15 +333,18 @@ end
 
 local function research(tech)
     local best,score=nil,-math.huge
+    local options={}
     local priority={TECH_MINING=110,TECH_POTTERY=103,TECH_WRITING=104,TECH_ANIMAL_HUSBANDRY=80,
         TECH_CURRENCY=140,TECH_THE_WHEEL=65,TECH_BRONZE_WORKING=92,TECH_APPRENTICESHIP=100,
         TECH_IRRIGATION=55,TECH_MASONRY=54,TECH_ENGINEERING=60,TECH_EDUCATION=72,TECH_INDUSTRIALIZATION=110}
     for t in GameInfo.Technologies() do
         if not tech:HasTech(t.Index) and tech:CanResearch(t.Index) then
             local value=(priority[t.TechnologyType] or 0)+(tech:HasBoostBeenTriggered(t.Index) and 25 or 0)
+            if strategy then table.insert(options,{label=t.TechnologyType,prior=value/60,row=t}) end
             if value>score then best,score=t,value end
         end
     end
+    if strategy and #options>0 then return choose("TECH",options).row end
     return best
 end
 
@@ -366,6 +455,9 @@ local function builderActions(player,id,track,arrivals,cut)
                 local dist=Map.GetPlotDistance(x,y,p:GetX(),p:GetY())
                 local function offer(name,action)
                     local value,target=weight(name,resource,p)
+                    if strategy and strategy.economy and name:sub(1,12)=="IMPROVEMENT_" then
+                        value=value+6*(strategy.weights["IMPROVE_"..name:sub(13)] or 0)
+                    end
                     if name=="COUPE" then value=43+(p:GetWorkerCount()==0 and 6 or 0) end
                     value=value-dist*6-math.max(0,dist-3)*20+(dist==0 and 25 or 0)
                     if dist>1 then
