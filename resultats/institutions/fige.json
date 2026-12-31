@@ -1,0 +1,92 @@
+{
+  "combinaison": "TDC",
+  "methodes": [
+    "reference",
+    "regles_TDC",
+    "argmax_TDC"
+  ],
+  "priorites": {
+    "TECH": [
+      "TECH_POTTERY",
+      "TECH_MINING",
+      "TECH_WRITING",
+      "TECH_CURRENCY",
+      "TECH_ANIMAL_HUSBANDRY",
+      "TECH_IRRIGATION",
+      "TECH_APPRENTICESHIP"
+    ],
+    "CIVIC": [
+      "CIVIC_CODE_OF_LAWS",
+      "CIVIC_FOREIGN_TRADE",
+      "CIVIC_EARLY_EMPIRE",
+      "CIVIC_CRAFTSMANSHIP",
+      "CIVIC_STATE_WORKFORCE",
+      "CIVIC_POLITICAL_PHILOSOPHY"
+    ],
+    "SLOT_ECONOMIC_EXPAND": [
+      "POLICY_COLONIZATION",
+      "POLICY_URBAN_PLANNING"
+    ],
+    "SLOT_ECONOMIC_WORK": [
+      "POLICY_ILKUM",
+      "POLICY_URBAN_PLANNING"
+    ],
+    "SLOT_ECONOMIC_BASE": [
+      "POLICY_URBAN_PLANNING"
+    ]
+  },
+  "ppo": "checkpoints/lot4_observations/ppo_v2.zip",
+  "ppo_sha256": "cdea575da22e66ae16cb1489fadcc310abca32943fdc1d56518ff5399175c43f",
+  "profil": 6,
+  "tours": 60,
+  "graines": {
+    "diagnostic": [
+      31000000,
+      31000127
+    ],
+    "selection": [
+      32000000,
+      32000127
+    ],
+    "test": [
+      33000000,
+      33000255
+    ]
+  },
+  "debit_median": {
+    "reference": 227.90873711550736,
+    "regles_TDC": 186.8711616604903,
+    "argmax_TDC": 200.8639209545805
+  },
+  "lot": 16,
+  "bootstrap": {
+    "cartes_appariees": 10000,
+    "graine": 33000000,
+    "niveau": 0.95
+  },
+  "seuils": {
+    "gain_min": 1.0,
+    "ratio_debit_min": 0.9,
+    "borne_basse_exclusive": 0,
+    "illegales": 0,
+    "interruptions": 0
+  },
+  "decision": "Règles si seuils atteints et borne basse règles moins argmax > 0. Si cette borne est <= 0 et que l’argmax atteint les seuils face à la référence, proposer cet argmax. Sinon conserver la référence.",
+  "repli": "Aucune priorité disponible parmi au moins deux options légales. Dénominateur limité aux choix non forcés faits par la règle.",
+  "activation": false,
+  "sha256_lf": {
+    "../PLAN_TECHNOLOGIES_DOGMES_CARTES.md": "c8683cf9765c6e90f28f1b2351762a998b7b314d6924f7afed664aff2376e194",
+    "../resultats/institutions/diagnostic/scores.csv": "a8293d10b55d6108f88f55e88e74fb7e2c66e2f3d64eb92631b6eddf00f697d5",
+    "../resultats/institutions/selection/scores.csv": "5822812fee2285df806e8d186444850a8879368593eee24f17db7f0237902d07",
+    "../resultats/institutions/debit.csv": "e62fc44edd76c27a935bedb65a7bcb08d68d50fe263e86f03af5d3c8b6c6e258",
+    "env/bassin_v2.py": "889516d618d5ef565a76b6fdc71b272a49ad070e5aedd58e1402a1b727ae50dd",
+    "env/bassin.py": "35f162b2977da382e7a3ca2c12d63bc6dcce8f8d1f5af0443b7d96bba6a0189d",
+    "env/manual.py": "09617dc8a847ed175211c74e427d9237d5cff61ffef13f2ac6ac4e1e80e83ef5",
+    "env/economic_score.py": "9d432458090ab1131f7efa7de111359916ae8e7dbb422062e81e238f430e84e8",
+    "training/benchmark.py": "73433a4018234060b24b07a70f6fd7ddcaf45f6519cc5ff64615c9b7c775fe07",
+    "training/institutions.py": "555cfe3f066179c80d3ea7b3bca2945de3ef78a0f05160898520a5024d1eaf16",
+    "training/institution_measurements.py": "70a38f94765bfccc7591de52648d50457f2ace180848171abe64e57d705f0718",
+    "training/institution_protocol.py": "c54fc005f48205fffd709c5204a06883c5ec1c90c74844b302c6cb417d373eaf"
+  },
+  "date_utc": "2026-12-31T23:40:58.097596+00:00"
+}

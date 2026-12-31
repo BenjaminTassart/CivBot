@@ -1,6 +1,6 @@
 # CivBot · Technologies, dogmes et cartes économiques
 
-**Proposition en attente d’accord.** Aucun changement de stratégie sur ces trois familles. Les nouvelles cartes décrites ici restent fermées. Le premier essai proposé se limite au simulateur Python.
+**Protocole approuvé avant implémentation.** Essai limité au simulateur Python. Les deux ajouts ci-dessous font partie du protocole à figer avant le test. Aucune variante ne sera activée à l’issue du test.
 
 ## Point de départ
 
@@ -8,7 +8,7 @@ Après le [test du lot 5](resultats/lot5_v1/BILAN.md), les productions hors capi
 
 Le [diagnostic précédent](resultats/lot5_diagnostic_resume.csv) mesurait chaque famille isolément face à l’ancien tirage. Les gains étaient de +1,50 point pour les technologies, +1,33 pour les dogmes et +1,19 pour les cartes économiques. Ils doivent être remesurés avec le nouveau comportement de référence. Une technologie peut débloquer une production, un dogme peut débloquer une carte et une carte peut accélérer une production.
 
-## Règles à comparer après accord
+## Règles à comparer
 
 Conserver le [PPO V2 du lot 4](resultats/lot4/resume.csv) figé, les deux règles désormais actives et les choix habituels pour les achats, les aménagements et le commerce. Utiliser Bassin V2, profil économique 6, 60 tours, sans entraînement. Le score reste la somme des récompenses `economy_v1`.
 
@@ -20,7 +20,11 @@ Conserver le [PPO V2 du lot 4](resultats/lot4/resume.csv) figé, les deux règle
 
 Prendre la première option légale si aucune priorité ne convient. Ne jamais modifier les prérequis, les coûts ou les accélérations. Conserver un tirage consommé par décision non forcée et journaliser le contexte, les options, la décision et le tour d’achèvement ou de prise d’effet.
 
-## Expérience proposée
+### Mesure du recours à la première option
+
+Par phase, variante et famille, compter en dénominateur les décisions effectivement confiées à la règle avec au moins deux options légales. Au numérateur, compter celles où **aucune priorité de la liste n’est disponible** et où la règle choisit donc la première option légale. Une priorité satisfaite en position zéro ne compte pas comme un repli. Planification urbaine est une priorité explicite. Exclure les choix forcés, le tirage et l’argmax. Conserver les deux effectifs, le taux agrégé pondéré par le nombre de choix et le motif de chaque décision. Un dénominateur nul donne un taux non applicable.
+
+## Expérience
 
 | Étape | Départs inclus | Volume et usage |
 |---|---|---|
@@ -32,7 +36,15 @@ Prendre la première option légale si aucune priorité ne convient. Ne jamais m
 2. **Isoler les effets.** Sur le diagnostic, comparer les huit combinaisons possibles de tirage ou de règles pour les trois familles. Ajouter les sept combinaisons correspondantes avec l’argmax des notes actuelles à la place des règles. Cela donne 15 variantes avec un témoin commun, soit 1 920 parties. Relever le score, les décisions non forcées, les tours de déblocage, les rendements et les changements de carte.
 3. **Sélectionner sur des cartes séparées.** Rejouer les 15 variantes sur la sélection. Parmi les sept variantes manuelles, retenir celle qui maximise le plus petit de ses deux gains moyens face à la référence et à l’argmax des mêmes familles. En cas d’égalité, préférer moins de familles modifiées, puis l’ordre technologies, dogmes, cartes. Si aucun candidat ne bat les deux témoins, arrêter sans ouvrir le test.
 4. **Figer puis tester une seule fois.** Enregistrer la combinaison, les priorités, le modèle, leurs empreintes et le protocole. Évaluer uniquement la référence, la combinaison choisie et son argmax témoin, soit 768 parties. Calculer les écarts par carte et leurs intervalles à 95 % par bootstrap apparié de 10 000 tirages, graine `33000000`. Aucun changement de règle après ouverture.
-5. **Décider avec des seuils définis à l’avance.** Proposer l’adoption seulement si le gain moyen atteint +1,00 point face à la référence, si les deux bornes basses face aux témoins sont strictement positives et si aucune action illégale ni interruption de recherche n’est observée. Limiter la baisse du débit à 10 % en lots de 16, médiane de trois passages après échauffement sur la sélection. En cas d’échec, garder le comportement de référence.
+5. **Décider sans activer.** Appliquer la grille ci-dessous à la seule combinaison sélectionnée. L’argmax maximise la somme de la priorité du simulateur et du poids appris. En cas d’égalité, retenir le premier maximum légal.
+
+### Décision à figer avant le test
+
+Pour chaque candidat, exiger un gain moyen d’au moins **+1,00 point** face à la référence, une borne basse de l’intervalle apparié à 95 % strictement positive, aucune action illégale, aucune interruption de recherche et une baisse du débit d’au plus 10 %. Mesurer séparément la référence, les règles et l’argmax par lots de 16 sur les cartes de sélection, avec trois passages après échauffement et comparaison des médianes.
+
+1. Proposer les **règles** si elles franchissent ces seuils et si la borne basse à 95 % de « règles moins argmax » est strictement positive.
+2. Si cette borne est inférieure ou égale à zéro, les règles n’ont pas démontré leur supériorité. Proposer **l’argmax de la même combinaison** si lui-même franchit tous les seuils face à la référence.
+3. Sinon, proposer le maintien de la référence. Dans tous les cas, s’arrêter après le test sans modifier les réglages actifs. La sélection de l’étape 3 reste inchangée.
 
 ## Vérifications à faire dans Civ VI avant tout transfert
 

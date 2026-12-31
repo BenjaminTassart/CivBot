@@ -44,7 +44,7 @@ Consulter le [résumé statistique](resultats/lot4/resume.csv), les [scores par 
 - Chaque colon, même produit dans la capitale, vise le site légal le mieux noté par le simulateur. En cas d’égalité, le premier site proposé est retenu.
 - Les choix imposés par ces règles ne servent pas à mettre à jour les préférences apprises. La production de la capitale et les six autres familles gardent leur fonctionnement. Le simulateur abstrait du mode 8 et les commandes envoyées à Civ VI restent inchangés.
 
-Les comparaisons historiques des lots 3 à 5 conservent leurs témoins d’origine. Dans ces résultats, `actuel` désigne le tirage antérieur au changement. Le [plan pour les technologies, les dogmes et les cartes économiques](PLAN_TECHNOLOGIES_DOGMES_CARTES.md) reste soumis à accord.
+Les comparaisons historiques des lots 3 à 5 conservent leurs témoins d’origine. Dans ces résultats, `actuel` désigne le tirage antérieur au changement.
 
 Depuis `python`, avec le PPO local `checkpoints/lot4_observations/ppo_v2.zip` du lot 4, les commandes suivantes exécutent l’expérience dans un dossier neuf à côté de `resultats/lot5_diagnostic.csv`.
 
@@ -55,6 +55,14 @@ Depuis `python`, avec le PPO local `checkpoints/lot4_observations/ppo_v2.zip` du
     python -m training.evaluate_secondary test ../resultats/lot5_repetition
 
 Chaque graine produit un seul état final après 128 lots de 16 parties. La courbe sert au suivi. Le réglage fixe un coefficient commun aux trois réseaux. Le fichier `fige.json` conserve ce coefficient et les empreintes des modèles et du CSV de réglage. Le test vérifie ces empreintes avant la première partie et refuse d’écraser un test déjà entamé. Pour consulter les résultats existants, lire [le bilan du lot 5](resultats/lot5_v1/BILAN.md).
+
+### Comparaison hors jeu des technologies, dogmes et cartes économiques
+
+Le [protocole approuvé](PLAN_TECHNOLOGIES_DOGMES_CARTES.md) utilise les règles de production et de fondation actives dans les trois groupes comparés. L’expérience reste isolée des parties courantes. Elle ne modifie aucun modèle et n’active aucune variante.
+
+Le programme `training.institution_measurements` sépare le diagnostic, la sélection, le gel après chronométrage et le test unique. Le [protocole figé](resultats/institutions/fige.json) identifie les données et le code vérifiés avant le test. Consulter le [bilan](resultats/institutions/BILAN.md) pour les résultats, sans relancer les simulations.
+
+Dans les fichiers, `T` désigne les technologies, `D` les dogmes et `C` les cartes économiques. Chaque dossier contient les scores appariés, les rendements finaux, les statistiques et les taux de repli. Dans `decisions.jsonl.gz`, chaque ligne décrit une partie. Le motif `repli` indique l’absence de priorité disponible. Un tour d’effet nul au sens JSON (`null`) signale une recherche encore en cours à la fin de la partie.
 
 ### Continents · mode M
 
