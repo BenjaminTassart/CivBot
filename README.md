@@ -119,7 +119,11 @@ Les modes 6 et 7 utilisent un catalogue étendu. Au premier lancement, le bot re
 
 Le fichier JSONL indique les options de la capitale dans `options` et les autres choix dans `decisions`, avec leurs probabilités et un indice `selected` qui commence à zéro. Le CSV distingue le nombre de tours où la capitale avait plusieurs possibilités et le nombre de décisions supplémentaires. Plusieurs décisions peuvent avoir lieu au même tour.
 
-Le mode 7 alterne trois parties d’apprentissage et trois parties de validation sans mise à jour. Pour une série limitée, les essais restants sont consacrés à l’apprentissage si le groupe de validation ne peut pas être terminé. Les validations utilisent les mêmes trois graines IA à chaque comparaison. Le moteur du jeu peut encore produire des différences. Les scores moyens et la meilleure archive de chaque série se trouvent dans **python/checkpoints/live/empire/best**. Seuls les groupes complets sont classés. La première moyenne sert de référence, une évolution est mesurable après deux groupes, soit douze parties. Une progression sur cette carte ne garantit pas une progression sur d’autres cartes.
+Le mode 7 alterne trois parties d’apprentissage et trois parties de validation sans mise à jour. Pour une série limitée, les essais restants sont consacrés à l’apprentissage si le groupe de validation ne peut pas être terminé. Les validations utilisent les mêmes trois graines IA à chaque comparaison. Le moteur du jeu peut encore produire des différences. Seuls les groupes complets sont classés. Une moyenne strictement supérieure remplace le champion. En cas d’égalité ou de recul, le prochain groupe d’apprentissage repart du champion conservé.
+
+Les modes **6 et 7** donnent la priorité à `--resume`. Par défaut, ils cherchent dans **python/checkpoints/live/empire/best** le champion validé sur le même départ. Chaque fichier JSON associe la moyenne exacte à l’empreinte de l’archive ZIP, aux graines de carte et de partie, au dirigeant, au barème, au nombre de tours et à la graine IA. Une nouvelle sauvegarde du même départ retrouve donc son record si ces paramètres concordent.
+
+Sur un départ inédit, le bot reprend le dernier champion validé du même barème, sans importer sa moyenne. Une ancienne archive de série sans JSON peut aussi servir de point de départ si son journal confirme les trois validations. À défaut, le bot reprend le dernier `civbot_*.zip` terminé. Le journal de partie indique le modèle choisi. Le mode 6 entraîne sur une seule partie et laisse la validation au mode 7.
 
 Pour repartir explicitement du meilleur modèle d’une série, lancer depuis le dossier python en remplaçant le nom du fichier par celui enregistré
 
@@ -141,7 +145,7 @@ Dans **python/logs/parties**, deux fichiers portent le même nom daté. Le **.tx
 
 À la fin, le programme vérifie la continuité des tours et additionne les récompenses enregistrées. PPO et les décisions hors capitale utilisent les mêmes récompenses. La relecture des anciens rapports sans barème ou marqués `legacy` conserve leur correction historique. Leurs scores ne sont pas directement comparables à ceux de `economy_v1`.
 
-Chaque partie d’entraînement complète produit une archive dans **python/checkpoints/live/empire**. La session suivante reprend la dernière archive d’entraînement. Aucun envoi externe. En cas d'interruption avant la fin, les rapports partiels restent disponibles mais ne suffisent pas à reprendre l'apprentissage.
+Chaque partie d’entraînement complète produit une archive dans **python/checkpoints/live/empire**. Aucun envoi externe. En cas d'interruption avant la fin, les rapports partiels restent disponibles mais ne suffisent pas à reprendre l'apprentissage.
 
 ## Lancement manuel
 

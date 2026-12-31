@@ -75,7 +75,7 @@ def main():
         from bridge.replay import Replay
         replay = Replay()
         from training.strategy import Validation
-        validation = Validation()
+        validation = Validation(steps, args.seed)
     attempt = 1
     while True:
         again = not args.attempts or attempt < args.attempts
@@ -137,8 +137,17 @@ def run_session(args, parser, steps, replay, attempt, again, validation=None):
         if args.auto:
             folder = folder / "empire"
             if not path:
-                path = max((p for p in folder.glob("civbot_*.zip")
-                            if not p.name.endswith(".tmp.zip")), default=None)
+                from bridge.replay import start_identity
+                from training.strategy import Validation
+                identity = replay.seeds if replay else start_identity(env.driver)
+                path, best = Validation(steps, args.seed).champion(folder, identity)
+                if path:
+                    detail = (f"moyenne sur ce départ {best:.3f}" if np.isfinite(best)
+                              else "sans score de référence sur ce départ")
+                    journal.write(f"Reprise du champion {path.name} | {detail}")
+                else:
+                    path = max((p for p in folder.glob("civbot_*.zip")
+                                if p.is_file() and not p.name.endswith(".tmp.zip")), default=None)
         if args.live and not path:
             saves = Path("checkpoints/live").glob("civbot_*.zip")
             path = max((p for p in saves if not p.name.endswith(".tmp.zip")), default=None)
@@ -161,10 +170,11 @@ def run_session(args, parser, steps, replay, attempt, again, validation=None):
             if validation:
                 callback.evaluate(env, model, seed)
                 callback.compare(replay.path.stem, attempt, path, True)
-                validation.add(path, callback.score, replay.path.stem, journal)
+                champion = validation.add(path, callback.score, replay.path.stem, journal,
+                                          identity=replay.seeds)
                 if again:
                     replay.reload(env.driver, journal.last["turn"])
-                return path
+                return champion or path
         elif path:
             print(f"Chargement de {path}", flush=True)
             model = MaskablePPO.load(path, env=env, device="cpu", n_steps=rollout, batch_size=rollout)

@@ -1,5 +1,7 @@
 """Transfert de la politique de capitale et apprentissage des décisions de l'empire."""
 from collections import defaultdict
+import hashlib
+import json
 import math
 from pathlib import Path
 import shutil
@@ -71,12 +73,67 @@ def update_preferences(model, decisions, rewards):
 
 class Validation:
     """Comparer des modèles figés par groupes de trois essais sur le même départ."""
-    def __init__(self):
+    def __init__(self, steps=60, seed=42, objective=OBJECTIVE):
+        self.settings = dict(steps=steps, seed=seed, objective=objective)
         self.scores = []
         self.best = -math.inf
         self.previous = None
+        self.group = None
 
-    def add(self, path, score, series, journal):
+    def champion(self, folder, identity):
+        """Retourner le modèle à reprendre et la meilleure moyenne comparable, si elle existe."""
+        context = dict(self.settings, identity=identity)
+        root = folder / "best"
+        candidates = []
+        for record in root.glob("*.json"):
+            try:
+                data = json.loads(record.read_text(encoding="utf-8"))
+                if data["context"]["objective"] != self.settings["objective"]:
+                    continue
+                if not math.isfinite(data["score"]):
+                    continue
+                # Hors contexte, seule la date départage les archives validées.
+                score = data["score"] if data["context"] == context else -math.inf
+                candidates.append((score, record.stat().st_mtime_ns,
+                                   record.with_suffix(".zip"), data["sha256"]))
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+        for score, _, archive, digest in sorted(candidates, reverse=True):
+            try:
+                if hashlib.sha256(archive.read_bytes()).hexdigest() == digest:
+                    return archive, score
+            except OSError:
+                continue
+        return self._historical_champion(root), -math.inf
+
+    def _historical_champion(self, root):
+        # Avant les fiches JSON, le journal seul attestait les trois validations.
+        markers = ("Validation sur 3 essais | moyenne ",
+                   f"Validation sur 3 essais | {self.settings['objective']} | moyenne ")
+        archives = []
+        for log in root.glob("CivBot_T1_*.txt"):
+            archive = log.with_suffix(".zip")
+            if log.with_suffix(".json").exists() or not archive.is_file():
+                continue
+            try:
+                with log.open(encoding="utf-8") as stream:
+                    first = stream.readline()
+                if first.startswith(markers) and " | champion " not in first:
+                    archives.append((archive.stat().st_mtime_ns, archive))
+            except (OSError, UnicodeError):
+                continue
+        return max(archives)[1] if archives else None
+
+    def add(self, path, score, series, journal, *, identity=None):
+        identity = identity or series
+        group = (Path(path), series, identity)
+        if self.scores and group != self.group:
+            raise ValueError("Changement de modèle ou de départ pendant une validation")
+        if self.group is None or group[1:] != self.group[1:]:
+            self.previous = None
+        self.group = group
+        if not math.isfinite(score):
+            raise ValueError("Score de validation non valide")
         self.scores.append(score)
         if len(self.scores)<3:
             return
@@ -84,17 +141,30 @@ class Validation:
         self.scores.clear()
         root = Path(path).parent / "best"
         root.mkdir(exist_ok=True)
-        improved = mean > self.best
-        if improved:
+        champion, self.best = self.champion(root.parent, identity)
+        if self.previous is not None:
+            trend = f"écart précédent {mean-self.previous:+.3f}"
+        elif math.isfinite(self.best):
+            trend = f"écart au record enregistré {mean-self.best:+.3f}"
+        else:
+            trend = "référence initiale"
+        if mean > self.best:
+            champion = root / (series+".zip")
             tmp = root / (series+".tmp.zip")
             shutil.copyfile(path, tmp)
-            tmp.replace(root / (series+".zip"))
+            # L'empreinte lie la moyenne à la copie figée, même en cas d'interruption.
+            data = dict(context=dict(self.settings, identity=identity), score=mean,
+                        sha256=hashlib.sha256(tmp.read_bytes()).hexdigest())
+            record = root / (series+".tmp")
+            record.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(champion)
+            record.replace(champion.with_suffix(".json"))
             self.best = mean
-        trend = "référence initiale" if self.previous is None else f"écart précédent {mean-self.previous:+.3f}"
         self.previous = mean
-        summary = (f"Validation sur 3 essais | {OBJECTIVE} | moyenne {mean:.3f} | {trend} | "
-                   f"meilleure moyenne {self.best:.3f} | {path.name}")
+        summary = (f"Validation sur 3 essais | {self.settings['objective']} | moyenne {mean:.3f} | {trend} | "
+                   f"meilleure moyenne {self.best:.3f} | {path.name} | champion {champion.name}")
         journal.write(summary)
         print(summary, flush=True)
         with (root / (series+".txt")).open("a", encoding="utf-8") as log:
             print(summary, file=log)
+        return champion

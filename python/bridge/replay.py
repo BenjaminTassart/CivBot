@@ -28,6 +28,14 @@ return tostring(Game.GetCurrentGameTurn()).."|"..tostring(seed).."|"..tostring(s
 """
 
 
+def start_identity(game):
+    """Graines de carte et de partie, puis dirigeant, indépendamment du nom de sauvegarde."""
+    turn, seeds = menu(game, game.context, IDENTITY).split("|", 1)
+    if turn != "1":
+        raise RuntimeError("Tour 1 attendu avant de jouer.")
+    return seeds
+
+
 class Replay:
     restore_start = False
 
@@ -52,9 +60,7 @@ local file={Name="%s",Location=SaveLocations.LOCAL_STORAGE,Type=SaveTypes.SINGLE
             return stat.st_size, stat.st_mtime_ns
 
     def prepare(self, game, attempt):
-        turn, seeds = menu(game, game.context, IDENTITY).split("|", 1)
-        if turn != "1":
-            raise RuntimeError("Tour 1 attendu avant de jouer.")
+        seeds = start_identity(game)
         if attempt > 1:
             if seeds != self.seeds:
                 raise RuntimeError("La carte rechargée ne correspond pas au départ enregistré.")

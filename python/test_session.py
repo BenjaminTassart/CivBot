@@ -6,7 +6,7 @@ import unittest
 from contextlib import redirect_stdout, chdir
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from bridge.live import LiveGame
 
@@ -68,6 +68,41 @@ class SessionTest(unittest.TestCase):
 
     def test_replay(self):
         self.run_session(True, 6)
+
+    def test_auto_and_loop_choose_validated_model(self):
+        from training.strategy import Validation
+        from training.train import main
+        identity = "123|456|LEADER_TRAJAN"
+        with tempfile.TemporaryDirectory() as root, chdir(root), redirect_stdout(StringIO()), \
+             patch("bridge.launch.launch"), patch("bridge.replay.Replay") as replay, \
+             patch("bridge.replay.menu", return_value="1|"+identity), \
+             patch.object(LiveGame, "command", return_value="OK"), \
+             patch.object(LiveGame, "context", 7, create=True), \
+             patch("training.strategy.empire_model", side_effect=StopIteration) as load:
+            replay.return_value.seeds = identity
+            replay.return_value.path = Path("nouvelle.Civ6Save")
+            folder = Path("checkpoints/live/empire")
+            folder.mkdir(parents=True)
+            older, newer = folder/"civbot_01.zip", folder/"civbot_02.zip"
+            older.write_bytes(b"ancien")
+            newer.write_bytes(b"recent")
+            (folder/"civbot_03.tmp.zip").write_bytes(b"incomplet")
+
+            def selected(attempts, *extra):
+                args = ["train", "--live", "--auto", "--attempts", attempts, *extra]
+                with patch("sys.argv", args), self.assertRaises(StopIteration):
+                    main()  # Arrêt au chargement du modèle, avant le premier ordre.
+                return Path(load.call_args.args[0])
+
+            self.assertEqual(selected("1"), newer)
+            ranking = Validation()
+            for score in [6, 5, 4]:
+                winner = ranking.add(older, score, "serie", Mock(), identity=identity)
+            for attempts in ("1", "0"):
+                self.assertEqual(selected(attempts), winner)
+                self.assertEqual(selected(attempts, "--resume", str(newer)), newer)
+            winner.write_bytes(b"invalide")
+            self.assertEqual(selected("0"), newer)
 
     def run_session(self, auto, attempts=1):
         from training.train import main
@@ -177,6 +212,11 @@ class SessionTest(unittest.TestCase):
                 self.assertTrue(all(r["objectif"] == "economy_v1" for r in rows))
                 self.assertTrue(all(r["choix_capitale"]=="59" and r["autres_choix"]=="1" for r in rows))
                 self.assertEqual(next((folder/"best").glob("*.zip")).read_bytes(), saves[-1].read_bytes())
+                record = (folder/"best"/replay.path.stem).with_suffix(".json")
+                metadata = json.loads(record.read_text(encoding="utf-8"))
+                self.assertEqual(metadata["context"], dict(identity="123|456", steps=60,
+                                                           seed=42, objective="economy_v1"))
+                self.assertAlmostEqual(metadata["score"], float(rows[-1]["score"]), delta=.00051)
             save = saves[-1]
             trained, initial = MaskablePPO.load(save), MaskablePPO.load(source)
             self.assertEqual(trained.objective, "economy_v1")

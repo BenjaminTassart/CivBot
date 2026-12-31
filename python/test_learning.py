@@ -33,6 +33,69 @@ class LearningTest(unittest.TestCase):
                     ranking.add(model,score,"series",Mock())
                 self.assertEqual(best.read_bytes(),b"three" if payload==b"three" else b"one")
 
+    def test_champion_survives_restart_and_newer_regression(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            identity = "123|456|LEADER_TRAJAN"
+            older = folder/"civbot_20260101.zip"
+            older.write_bytes(b"champion")
+            first = Validation()
+            for score in [6, 5, 5]:
+                winner = first.add(older, score, "serie1", Mock(), identity=identity)
+            newer = folder/"civbot_20260102.zip"
+            newer.write_bytes(b"regression")
+            restarted = Validation()
+            # La nouvelle série a un autre nom de sauvegarde sur le même départ.
+            for score in [8, 4, 3]:
+                retained = restarted.add(newer, score, "serie2", Mock(), identity=identity)
+            self.assertEqual(retained, winner)
+            self.assertEqual(restarted.best, 16/3)
+            self.assertEqual(Validation().champion(folder, identity), (winner, 16/3))
+            self.assertEqual(winner.read_bytes(), b"champion")
+            self.assertFalse((folder/"best"/"serie2.zip").exists())
+
+    def test_separate_validation_contexts(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            model = folder/"civbot_1.zip"
+            model.write_bytes(b"source")
+            first = Validation()
+            for score in [100, 100, 100]:
+                winner = first.add(model, score, "serie1", Mock(), identity="1|2|A")
+            for ranking, identity in [(Validation(), "9|2|A"), (Validation(), "1|9|A"),
+                                      (Validation(), "1|2|B"), (Validation(steps=30), "1|2|A"),
+                                      (Validation(seed=7), "1|2|A")]:
+                self.assertEqual(ranking.champion(folder, identity), (winner, float("-inf")))
+            other = Validation(objective="autre")
+            self.assertEqual(other.champion(folder, "1|2|A"), (None, float("-inf")))
+            for score in [-1, -2, -3]:
+                second = first.add(model, score, "serie2", Mock(), identity="9|2|A")
+                third = other.add(model, score, "serie3", Mock(), identity="1|2|A")
+            self.assertNotEqual(second, winner)
+            self.assertEqual(Validation().champion(folder, "1|2|A"), (winner, 100))
+            self.assertEqual(Validation().champion(folder, "9|2|A"), (second, -2))
+            self.assertEqual(other.champion(folder, "1|2|A"), (third, -2))
+
+    def test_historical_validation_transfers_no_score(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            best = folder/"best"
+            best.mkdir()
+            old = best/"CivBot_T1_0123456789abcdef.zip"
+            old.write_bytes(b"ancien")
+            ranking = Validation()
+            self.assertEqual(ranking.champion(folder, "1|2|A"), (None, float("-inf")))
+            old.with_suffix(".txt").write_text(
+                "Validation sur 3 essais | moyenne 99.000 | meilleure moyenne 99.000 | civbot_01.zip\n",
+                encoding="utf-8")
+            self.assertEqual(ranking.champion(folder, "1|2|A"), (old, float("-inf")))
+            model = folder/"civbot_02.zip"
+            model.write_bytes(b"nouveau")
+            for score in [1, 2, 3]:
+                winner = ranking.add(model, score, "serie", Mock(), identity="1|2|A")
+            self.assertEqual(ranking.champion(folder, "1|2|A"), (winner, 2))
+            self.assertEqual(old.read_bytes(), b"ancien")
+
     @unittest.skipUnless(LuaRuntime, "Installer lupa pour tester Lua")
     def test_live_empire_choices(self):
         game = LiveGame(EMPIRE_ITEMS)
