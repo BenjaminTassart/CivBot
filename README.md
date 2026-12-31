@@ -2,6 +2,22 @@
 
 ## Bassin V2 et campagne hybride
 
+### Comparer trois stratégies hors jeu
+
+Depuis `python`, lancer la comparaison avec une archive PPO de l’empire. La commande lit le modèle sur CPU, sans entraînement ni connexion au jeu.
+
+    python -m training.benchmark --model checkpoints/bassin_v2/champion.zip --seed 20261231 --games 128 --turns 60 --csv comparaison.csv
+
+Chaque graine à partir de `--seed` produit un départ de Bassin V2 sur Continents, profil économique 6 sans calibrage local. Chaque stratégie repart de la même graine dans un environnement neuf. Le programme vérifie la graine du monde et additionne les récompenses `economy_v1` sur toute la partie.
+
+- **Hasard légal** tire uniformément parmi les actions autorisées et parmi les options proposées hors capitale.
+- **Règles** privilégie les colons jusqu’au tour 38 tant que l’empire a moins de six villes, puis le commerce, la croissance et la science. La stratégie suit des priorités de recherche et de politique. Pour les sites, routes, achats et aménagements, elle choisit l’option la mieux notée par le simulateur.
+- **PPO** tire les productions selon la politique masquée du modèle figé et utilise ses préférences apprises pour les décisions secondaires. Les tirages sont initialisés par la graine de partie.
+
+Le fichier `comparaison.csv` donne les deux graines, les trois scores et leurs écarts par carte. Importer `graine_monde` comme texte dans un tableur pour préserver ses chiffres. Le fichier `comparaison_resume.csv` donne les moyennes, les intervalles à 95 % et l’empreinte SHA-256 du modèle. Chaque intervalle utilise les percentiles 2,5 et 97,5 de 10 000 rééchantillonnages avec remise de cartes entières. Les écarts sont calculés avant le rééchantillonnage. Pour relancer, conserver le modèle et les paramètres et choisir un nouveau nom de CSV.
+
+Sur les [128 cartes mesurées](resultats/lot3_bassin_v2.csv), les règles obtiennent **47,198** points en moyenne, PPO **36,086** et le hasard **31,554**. PPO dépasse le hasard sur 104 cartes. Les règles dépassent PPO sur les 128. Ces résultats portent sur les stratégies complètes dans ce simulateur. Le [résumé des mesures](resultats/lot3_bassin_v2_resume.csv) identifie le champion local testé. Si le champion a changé, sa copie de référence pour cette mesure est `checkpoints/bassin_v2/continents/suivi_20261231_170923/champion.zip` sur la machine de test. Les modèles de l’empire ne sont pas inclus dans le dépôt.
+
 ### Continents · mode M
 
 Le mode **M** de `Lancer_CivBot.cmd` lance 256 simulations de 60 tours sans démarrer le jeu. Pour reproduire le premier lot avec les mêmes rapports et le même modèle, utiliser depuis `python` la commande suivante.
