@@ -1,5 +1,9 @@
 # CivBot – session de 60 tours
 
+## Comparer les recommandations dans Civ VI
+
+Le choix **O** de **Lancer_CivBot.cmd** fait jouer le bot actuel deux fois 60 tours sur une même sauvegarde solo de diagnostic. Les recommandations ne pilotent aucun ordre. Le modèle reste figé. Prévoir **15 à 25 minutes** et un rechargement manuel entre les passages. Voir le [mode opératoire et les fichiers à renvoyer](PLAN_PORTAGE_CIV_VI.md#mode-opératoire-du-diagnostic).
+
 ## Bassin V2 et campagne hybride
 
 ### Comparer trois stratégies hors jeu

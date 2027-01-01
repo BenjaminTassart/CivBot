@@ -1,6 +1,33 @@
 # CivBot · Porter les cinq règles de Bassin V2 dans Civ VI
 
-**Plan en attente d’accord.** Les cinq familles sont actives dans Bassin V2 uniquement. Aucun changement dans le jeu, Lua ou FireTuner n’a été réalisé pour ce portage.
+**Étapes 1 et 2 approuvées uniquement.** Les cinq règles sont actives dans Bassin V2. Dans Civ VI, le choix **O** les calcule pour comparaison. Le bot actuel conserve toutes les commandes. Les essais contrôlés et la validation indépendante restent en attente d’accord.
+
+## Mode opératoire du diagnostic
+
+1. Arrêter les autres boucles CivBot. Activer FireTuner dans Civ VI, redémarrer le jeu si ce réglage vient de changer et fermer les autres clients FireTuner. Conserver le champion local `python/checkpoints/bassin_v2/champion.zip` pendant les deux passages.
+2. Créer une **nouvelle partie solo de diagnostic**, Gathering Storm, Rome avec Trajan, vitesse **En ligne**, sans barbares. Utiliser une carte distincte des futures sauvegardes de validation. Au **tour 1 avant tout ordre**, enregistrer localement sous un nom libre, par exemple `OBS01`, puis charger cette sauvegarde. Attendre la carte jouable. Le nom OBS01 dans le journal est un libellé de diagnostic. Le programme contrôle les graines et le dirigeant à partir du jeu.
+3. Ouvrir [Lancer_CivBot.cmd](Lancer_CivBot.cmd), choisir la lettre **O** et appuyer sur **Entrée** à la première invite. Laisser le bot jouer 60 tours sans intervenir. Il peut fonder la capitale et envoyer ses ordres habituels. Le premier passage sert de témoin.
+4. À la seconde invite, **garder la console ouverte**. Dans Civ VI, recharger manuellement la même sauvegarde initiale. Vérifier le tour 1, attendre la carte jouable, puis revenir à la console et appuyer sur **Entrée**. Le second passage de 60 tours ajoute le journal des recommandations. Aucune sauvegarde ni aucun rechargement automatique. Les deux passages emploient le même modèle figé, la graine IA 42 et les tirages habituels. Aucun apprentissage.
+5. Renvoyer **uniquement le ZIP** indiqué par la console, `python/logs/decisions/OBS01_<date>_<heure>_<microsecondes>.zip`. En cas de blocage, faire **Ctrl+C** une fois, attendre la création de l’archive et joindre le dernier message d’erreur. Si la console est fermée brutalement, compresser le dossier de même nom. Inutile de transmettre modèle ou sauvegarde.
+
+**Durée estimée** de 15 à 25 minutes pour les deux passages, chargements compris, une fois le jeu ouvert. Les huit dernières parties complètes avant ce changement ont duré de 6 min 29 à 7 min 46 par passage, avec une médiane de 6 min 40. Le surcoût de la collecte reste à mesurer en jeu.
+
+### Lecture du ZIP
+
+- `temoin/` et `observation/` contiennent les journaux texte, les rapports de tours JSONL et les traces `actions.json` des messages CIVACT dans l’ordre reçu. Les dossiers de diagnostic sont isolés du calibrage.
+- `comparaison.csv` compare l’état des rapports, la capitale, ses ordres et les tirages à chaque tour. `comparaison.txt` compare les traces et indique le premier écart de rapport. Un écart nécessite une inspection, notamment si l’ordre de parcours des villes diffère. Ces traces couvrent les actions journalisées, sans garantir l’identité de toutes les opérations internes du moteur.
+- À la racine du ZIP, `partie_*.jsonl` contient les événements bruts. `partie_*.csv` les relie par numéro de décision. `partie_*.familles.csv` donne les effectifs et taux par famille. `lua` et `python` sont les recommandations, `bot` le choix réel, `action` et `target` le dernier ordre déclaré. Les tentatives successives figurent dans le JSONL. Les taux de concordance portent sur les entrées comparables, ceux de repli sur les listes à priorités, ceux de confirmation sur les décisions avec ordre. Les divergences et les cas non résolus sont rapportés à toutes les décisions de la famille. Un taux sans dénominateur reste vide.
+- Une prise en compte et un achèvement sont deux preuves différentes. Un chantier d’unité qui disparaît sans preuve de son résultat reste non résolu. Une case de quartier non vérifiable ou un coût de trajet inconnu ne vaut pas confirmation. Le solde d’or peut aussi varier à cause d’autres opérations. Le journal ne permet pas à lui seul d’attribuer la variation aux cartes.
+
+### Convention de comparaison
+
+Le tour relatif 1 démarre à la première lecture stable avec capitale. Pour les sites, la règle utilise les candidats révélés accessibles examinés avant la réduction aux six favoris du bot. Elle conserve une cible encore admissible et réserve les recommandations distinctement des ordres en jeu. Le coût reprend les unités de Bassin pour les cases du trajet révélé, hors départ, avec route, colline et végétation. Une égalité est départagée par indice de case croissant. Pour les cartes, le chantier actif définit la priorité. Les projets prévus et en attente restent séparés dans les événements. Les autres emplacements, y compris les jokers, sont réservés dans la proposition.
+
+### Proposition pour l’étape 4
+
+Réserver **32 nouvelles sauvegardes** indépendantes au tour 1, sans réutiliser OBS01, les cartes de réglage ou les essais par famille. Une paire par départ, avec le même modèle et la même graine IA, donnerait **64 passages de 60 tours**, soit 3 840 tours et environ 7 h 07 de jeu à la médiane observée, hors chargements. Alterner l’ordre des deux stratégies sur 16 paires chacune. Ce budget permet d’examiner la dispersion des 32 écarts appariés. Sa précision dépendra de la variance mesurée sur les diagnostics. Fixer les seuils et le protocole avant ouverture. Aucune sauvegarde de validation n’est créée ou utilisée à ce stade.
+
+## Plan de référence
 
 L’objectif est de répondre, pour chaque décision, à trois questions. Que recommandait la règle avec les informations disponibles à cet instant ? Quel ordre le bot a-t-il réellement envoyé ? Quel résultat a ensuite été observé dans le jeu ?
 

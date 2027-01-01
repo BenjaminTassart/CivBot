@@ -6,7 +6,10 @@ end
 
 local function policyPlan(player,id,expanding,apply,plans,cities,units)
     local k=player:GetCulture()
-    if not k.GetNumPolicySlots or not Game.IsAllowStrategicCommands(id) then return "" end
+    if not k.GetNumPolicySlots or not Game.IsAllowStrategicCommands(id) then
+        if shadow and apply and k.GetNumPolicySlots then shadow("blocked",player,"indisponible") end
+        return ""
+    end
     local gov=GameInfo.Governments[k:GetCurrentGovernment()]
     local republic=GameInfo.Governments.GOVERNMENT_CLASSICAL_REPUBLIC
     if gov and gov.GovernmentType=="GOVERNMENT_CHIEFDOM" and republic and
@@ -14,10 +17,14 @@ local function policyPlan(player,id,expanding,apply,plans,cities,units)
         and k:CanChangeGovernmentAtAll() and not k:GovernmentChangeMade() and apply then
         if k:RequestChangeGovernment(republic.Hash) then
             event("Gouvernement demande : Republique classique")
+            if shadow then shadow("blocked",player,"gouvernement_en_transition") end
             return "GOVERNMENT_CLASSICAL_REPUBLIC"
         end
     end
-    if k:PolicyChangeMade() then return "" end
+    if k:PolicyChangeMade() then
+        if shadow and apply then shadow("blocked",player,"deja_modifie") end
+        return ""
+    end
     local workers=false
     if plans then
         for _,city in player:GetCities():Members() do
@@ -38,6 +45,7 @@ local function policyPlan(player,id,expanding,apply,plans,cities,units)
     end
     if k:GetNumPolicySlotsOpen()==0 and not k:CivicCompletedThisTurn() and k:GetCostToUnlockPolicies()~=0 then
         if apply and (workers or expanding) then event("Cartes conservees : changement payant") end
+        if apply and shadow then shadow("blocked",player,"payant") end
         return ""
     end
     local religion=player.GetReligion and player:GetReligion()
@@ -86,6 +94,7 @@ local function policyPlan(player,id,expanding,apply,plans,cities,units)
                 end
                 local group=kind..(expanding and "_EXPAND" or workers and "_WORK" or "_BASE")
                 local pick=strategy and apply and choose(group,choices) or choices[1]
+                if shadow and apply then shadow("slot",slot,choices,pick) end
                 if pick then
                     used[pick.label]=true
                     add[slot]=GameInfo.Types[pick.label].Hash
@@ -98,9 +107,11 @@ local function policyPlan(player,id,expanding,apply,plans,cities,units)
         local current=k:GetSlotPolicy(slot)
         if current==-1 or not used[GameInfo.Policies[current].PolicyType] then changed=true end
     end
+    if shadow and apply then shadow("cards",player,plans,priority,changed,#names==#clear) end
     if not changed then return "" end
     if apply and #names>0 and #names==#clear then
-        k:RequestPolicyChanges(clear,add)
+        local result=k:RequestPolicyChanges(clear,add)
+        if shadow then shadow("cardOrders",result) end
         event("Cartes demandees "..table.concat(names,","))
     elseif apply and #clear>0 then
         event("Cartes en attente "..#names.."/"..#clear.." disponibles")
@@ -152,7 +163,7 @@ local function simple(city,rows,name,key)
 end
 
 -- Les deux politiques (capitale et autres villes) utilisent les mêmes contrôles.
-local function empirePlans(player,capital,units,cities,items,apply,choice)
+local function empirePlans(player,capital,units,cities,items,apply,choice,preview)
     local op=CityOperationTypes
     local plans,claimed,mask,counts={},{},{},{}
     local list={capital}
@@ -209,7 +220,7 @@ local function empirePlans(player,capital,units,cities,items,apply,choice)
             if not apply then return plans,mask end
             -- L'état peut changer après un achat ou une croissance.
             chosen=chosen or options[1]
-        else
+        elseif not preview then
             chosen=choose(c:GetPopulation()<3 and "CITY_NEW" or "CITY_GROWN",options)
         end
         if free and not chosen and GameInfo.Projects then
@@ -219,7 +230,10 @@ local function empirePlans(player,capital,units,cities,items,apply,choice)
                 if chosen then chosen.city=c; break end
             end
         end
-        if chosen then
+        if shadow and index>1 and free then
+            shadow("production",c,cities,items,options,chosen,counts,limits,claimed,preview)
+        end
+        if chosen and (not preview or index==1) then
             plans[c:GetID()]=chosen
             if chosen.index then claimed[chosen.index]=true end
             if limits[chosen.name] then counts[chosen.name]=counts[chosen.name]+1 end
@@ -344,8 +358,8 @@ local function research(tech)
             if value>score then best,score=t,value end
         end
     end
-    if strategy and #options>0 then return choose("TECH",options).row end
-    return best
+    if strategy and #options>0 then return choose("TECH",options).row,options end
+    return best,options
 end
 
 local function woodCity(player,p)

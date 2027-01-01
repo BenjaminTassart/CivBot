@@ -27,14 +27,21 @@ def first_legal(labels, priorities):
     return priority_choice(labels, priorities)[0]
 
 
-def production(labels, turn, cities):
-    """Expansion en début de partie, puis commerce, science et production."""
-    expansion = ("UNIT_SETTLER",) if turn <= 38 and cities < 6 else ()
-    return first_legal(labels, expansion + (
+PRODUCTION = (
         "UNIT_TRADER", "BUILDING_GRANARY", "UNIT_BUILDER", "DISTRICT_CAMPUS",
         "BUILDING_LIBRARY", "DISTRICT_COMMERCIAL_HUB", "BUILDING_MARKET",
         "DISTRICT_INDUSTRIAL_ZONE", "BUILDING_WORKSHOP", "BUILDING_UNIVERSITY",
-        "BUILDING_WATER_MILL", "DISTRICT_THEATER", "BUILDING_AMPHITHEATER"))
+        "BUILDING_WATER_MILL", "DISTRICT_THEATER", "BUILDING_AMPHITHEATER")
+
+
+def production_priorities(turn, cities):
+    expansion = ("UNIT_SETTLER",) if turn <= 38 and cities < 6 else ()
+    return expansion + PRODUCTION
+
+
+def production(labels, turn, cities):
+    """Expansion en début de partie, puis commerce, science et production."""
+    return first_legal(labels, production_priorities(turn, cities))
 
 
 def manual_index(world, group, labels, priors):

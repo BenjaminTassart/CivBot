@@ -19,6 +19,9 @@ class LiveGame:
         self.solo_online = False
         self.preset = False
         self.journal = None
+        self.observer = None
+        self.require_turn_one = False
+        self.trace = None
         self.expand = False
         self.busy = False
         self.plan = ""
@@ -116,6 +119,10 @@ class LiveGame:
             seed = self.rng.randrange(1,2147483647) if draw else 1
             config = f'\nstrategy={{seed={seed},economy={str(self.economy).lower()},weights={{{self.strategy}}}}}'
         code = self.script + config + f'\nlocal ok,r={call}\nprint("CIVRL|"..tostring(ok).."|"..tostring(r))'
+        if self.observer:
+            code = self.observer.prefix(mode) + code
+        else:
+            code = "local shadow\n" + code
         context = self.context
         if mode in ("disaster", "wonder"):
             context = self.wonder_context if mode == "wonder" else self.disaster_context
@@ -153,8 +160,13 @@ class LiveGame:
         while time.monotonic() < deadline:
             self.sock.settimeout(max(.1, deadline-time.monotonic()))
             msg = self._receive()
+            if self.observer and msg.startswith("O") and "CIVOBS|" in msg:
+                self.observer.receive(msg.split("CIVOBS|", 1)[1].strip())
+                continue
             if msg.startswith("O") and "CIVACT|" in msg:
                 message = msg.split("CIVACT|",1)[1].strip()
+                if self.trace is not None:
+                    self.trace.append([mode, message])
                 if message.startswith("IA ") and self.strategy is not None:
                     self.decision(message)
                 else:
@@ -178,7 +190,10 @@ class LiveGame:
         relocation = None
         while time.monotonic() < deadline:
             mode = "start" if founding else ("poll" if after is not None or waiting_city else "read")
-            reply = self.command(*relocation) if relocation else self.command(mode)
+            if self.require_turn_one and mode == "start" and not relocation:
+                reply = self.command(mode, 1)
+            else:
+                reply = self.command(*relocation) if relocation else self.command(mode)
             if reply.startswith("RELOCATE|") and founding and not relocation:
                 _, turn, tile = reply.split("|")
                 relocation = ("arrive", int(turn), int(tile))
@@ -253,6 +268,8 @@ class LiveGame:
                                              neighbors=[count, food, production, gold])
                 if self.journal:
                     self.journal.observe(data)
+            if self.observer:
+                self.observer.stable(data["turn"])
             return data
         raise TimeoutError("Tour bloqué. Vérifier les fenêtres et décisions en attente dans Civ VI.")
 

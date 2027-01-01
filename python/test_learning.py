@@ -1,3 +1,4 @@
+import csv
 import tempfile
 import unittest
 from pathlib import Path
@@ -5,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from bridge.live import LiveGame
+from bridge.observe import Observer
 from env.civ6_env import EMPIRE_ITEMS
 from training.strategy import update_preferences, Validation
 from test_empire import LuaRuntime
@@ -117,7 +119,9 @@ class LearningTest(unittest.TestCase):
         end
         GameConfiguration={IsHotseat=no,IsAnyMultiplayer=no}
         Game={GetLocalPlayer=zero,GetCurrentGameTurn=function() return 10 end,IsAllowStrategicCommands=yes}
-        UI={IsProcessingMessages=no,RequestPlayerOperation=function() end}
+        requests={}
+        UI={IsProcessingMessages=no,RequestPlayerOperation=function(id,op,params)
+            table.insert(requests,params[1] or params[3]) end}
         local cities={}
         for i=1,2 do
             cities[i]={GetID=function() return i end,GetName=function() return 'City'..i end,
@@ -151,17 +155,12 @@ class LearningTest(unittest.TestCase):
             RequestOperation=function(c,op,params) orders[c:GetID()]=params[5] or params[1] or params[2] end}
         """)
         messages=[]
-        lua.globals().print = messages.append
-        def execute(context,code,mode):
+        lua.globals().print = lambda msg: messages.append("O"+msg)
+        game.sock = Mock()
+        def send(tag,command):
             messages.clear()
-            lua.execute(code)
-            for msg in messages:
-                if msg.startswith("CIVACT|IA "):
-                    game.decision(msg.split("|",1)[1])
-            status,result=messages[-1].split("|",2)[1:]
-            self.assertEqual(status,"true",result)
-            return result
-        with patch.object(game, "execute", execute):
+            lua.execute(command.split(":",2)[2])
+        with patch.object(game, "_send", send), patch.object(game, "_receive", lambda: messages.pop(0)):
             mask = game.command("read").split("|")[1].split(",")
             self.assertEqual({name for name,flag in zip(game.items,mask) if flag=="1"},
                              {"UNIT_BUILDER","UNIT_SETTLER","BUILDING_GRANARY","DISTRICT_CAMPUS"})
@@ -172,3 +171,32 @@ class LearningTest(unittest.TestCase):
             self.assertIn(lua.globals().orders[2],(1,2,4))
             self.assertEqual([d["group"] for d in game.decisions],["CITY_NEW","TECH","CIVIC"])
             self.assertNotIn("DISTRICT_CAMPUS",game.decisions[0]["choices"])
+            draws, seed = game.decisions, game.rng.getstate()
+            orders = dict(lua.globals().orders), dict(lua.globals().requests)
+            lua.execute("requests={}; orders={}")
+            game.decisions = []
+            game.configure_strategy({"CITY_NEW_UNIT_SETTLER": 4}, 42)
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)/"test.jsonl"
+                game.observer = Observer(path, "fixture")
+                game.read()
+                self.assertEqual(game.command("act",10,action),"PLAN|DISTRICT_CAMPUS|9")
+                self.assertEqual((dict(lua.globals().orders),dict(lua.globals().requests)), orders)
+                self.assertEqual((game.decisions,game.rng.getstate()),(draws,seed))
+                lua.execute("""
+                    Game.GetCurrentGameTurn=function() return 11 end
+                    Players[0].HasTech=function() return true end
+                    Players[0].HasCivic=function() return true end
+                    Players[0].GetResearchingTech=function() return 2 end
+                    Players[0].GetProgressingCivic=function() return 1 end
+                """)
+                game.read()
+                game.command("act",11,action)
+                self.assertEqual(len(lua.globals().requests),2)
+                game.observer.export()
+                self.assertEqual(game.observer.errors,0)
+                with path.with_suffix(".csv").open(encoding="utf-8-sig") as stream:
+                    rows = [r for r in csv.DictReader(stream, delimiter=";") if r["family"] in ("TECH","CIVIC")]
+                self.assertEqual([r["lua"] for r in rows],["TECH_POTTERY","CIVIC_CODE_OF_LAWS"])
+                self.assertTrue(all(r["match"]=="True" and r["status"]=="acheve" and r["delay"]=="1"
+                                    for r in rows))

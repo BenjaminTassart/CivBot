@@ -161,7 +161,9 @@ local function settle(player,id,track,claimed)
                 and history.target==Map.GetPlot(u:GetX(),u:GetY()):GetIndex()
             local canFound=UnitManager.CanStartOperation(u,UnitOperationTypes.FOUND_CITY,nil,false)
             if canFound and (not strategy or arrived) then
-                UnitManager.RequestOperation(u,UnitOperationTypes.FOUND_CITY)
+                if shadow then shadow("site",u,true,nil,true) end
+                local result=UnitManager.RequestOperation(u,UnitOperationTypes.FOUND_CITY)
+                if shadow then shadow("trip",u,"FOUND_CITY",nil,result) end
                 print("CIVACT|Fondation demandee en "..u:GetX()..","..u:GetY())
                 moved=true
             else
@@ -226,11 +228,14 @@ local function settle(player,id,track,claimed)
                         if safe and value>-math.huge and (strategy or value>score) then
                             local op=UnitOperationTypes
                             local params={[op.PARAM_X]=p:GetX(),[op.PARAM_Y]=p:GetY()}
+                            local route
                             if UnitManager.CanStartOperation(u,op.MOVE_TO,nil,params) then
                                 if UnitManager.GetMoveToPathEx then
                                     local path=UnitManager.GetMoveToPathEx(u,p:GetIndex())
                                     local plots=path and path.plots
+                                    route=plots
                                     if not plots or plots[#plots]~=p:GetIndex() then
+                                        if shadow then shadow("exclude",p,"trajet_incomplet") end
                                         value=-math.huge
                                     else
                                         local turns=path.turns or {}
@@ -250,10 +255,15 @@ local function settle(player,id,track,claimed)
                                         (Map.GetPlotDistance(x,y,p:GetX(),p:GetY())<=3 and "_NEAR" or "_FAR")..
                                         (prod>=6 and "_PROD" or "_LOW")..(food>=9 and "_FOOD" or "_LEAN")
                                     table.insert(sites,{plot=p,label=label,prior=value*.55+(food+prod)*.12})
+                                    if shadow then shadow("candidate",p,route,here,vis) end
                                     if previous==p:GetIndex() then continuation=p end
                                 end
                                 if value>score then best,score=p,value end
+                            elseif shadow then shadow("exclude",p,"deplacement_interdit")
                             end
+                        elseif shadow and p:GetIndex()~=here then
+                            shadow("exclude",p,claimed[p:GetIndex()] and "reservee" or occupied[p:GetIndex()]
+                                and "occupee" or not safe and "distance_ou_merveille" or "bloquee")
                         end
                     end
                 end end
@@ -263,8 +273,10 @@ local function settle(player,id,track,claimed)
                     if canFound then table.insert(sites,{plot=Map.GetPlot(x,y),label="HERE",prior=3}) end
                     best=continuation or choose("SITE",sites).plot
                 end
+                if shadow then shadow("site",u,canFound,best,false,sites,previous) end
                 if canFound and (not best or best:GetIndex()==here) then
-                    UnitManager.RequestOperation(u,UnitOperationTypes.FOUND_CITY)
+                    local result=UnitManager.RequestOperation(u,UnitOperationTypes.FOUND_CITY)
+                    if shadow then shadow("trip",u,"FOUND_CITY",nil,result) end
                     event("Fondation demandee en "..x..","..y)
                     moved=true
                 elseif best then
@@ -273,7 +285,8 @@ local function settle(player,id,track,claimed)
                     recent.target=best:GetIndex()
                     claimed[recent.target]=true
                     if track then track(u,params) end
-                    UnitManager.RequestOperation(u,op.MOVE_TO,params)
+                    local result=UnitManager.RequestOperation(u,op.MOVE_TO,params)
+                    if shadow then shadow("trip",u,"MOVE_TO",params,result) end
                     print("CIVACT|Colon vers "..best:GetX()..","..best:GetY().." depuis "..x..","..y)
                     moved=true
                 else
@@ -304,7 +317,8 @@ local function travel(player,id,pendingCut)
             if pm>0 and (x~=t.x or y~=t.y) then
                 if x==t.params[op.PARAM_X] and y==t.params[op.PARAM_Y] then
                     if kind=="UNIT_SETTLER" and UnitManager.CanStartOperation(u,op.FOUND_CITY,nil,false) then
-                        UnitManager.RequestOperation(u,op.FOUND_CITY)
+                        local result=UnitManager.RequestOperation(u,op.FOUND_CITY)
+                        if shadow then shadow("trip",u,"FOUND_CITY",nil,result) end
                         event("Fondation demandee en "..x..","..y)
                         acted=true
                     elseif kind=="UNIT_BUILDER" then
@@ -318,7 +332,8 @@ local function travel(player,id,pendingCut)
                     end
                 elseif pm<t.pm and UnitManager.CanStartOperation(u,op.MOVE_TO,nil,t.params) then
                     trackMove(u,t.params)
-                    UnitManager.RequestOperation(u,op.MOVE_TO,t.params)
+                    local result=UnitManager.RequestOperation(u,op.MOVE_TO,t.params)
+                    if shadow and kind=="UNIT_SETTLER" then shadow("trip",u,"MOVE_TO",t.params,result) end
                 end
             end
         end
@@ -412,6 +427,7 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, 
     local q = city:GetBuildQueue()
     if mode == "travel" then return travel(player,id,pendingCut) end
     if mode == "explore" then
+        if shadow then shadow("inspect",player) end
         CivBotTrips={}
         local special=specialists(player,id,trackMove)
         local worker,cut=builderActions(player,id,trackMove)
@@ -481,6 +497,7 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, 
         if strategy and strategy.economy and items[choice] then
             plans[city:GetID()]={name=items[choice]}
         end
+        if shadow and strategy then shadow("preview",empirePlans,player,city,units,cities,items,true,choice,true) end
         return optional("achat",investment,player,units,plans,true) and "PURCHASE" or "NONE"
     end
     if mode=="preview" then
@@ -543,16 +560,19 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, 
         manageEmpire(player,id,true)
         for key,p in pairs(plans) do
             if key~=city:GetID() then
-                CityManager.RequestOperation(p.city,CityOperationTypes.BUILD,p.params)
+                local result=CityManager.RequestOperation(p.city,CityOperationTypes.BUILD,p.params)
+                if shadow then shadow("order","PRODUCTION",key,"BUILD",p.name,result) end
                 event(describePlan(p))
             end
         end
         local op = PlayerOperations
         if tech:GetResearchingTech() < 0 then
-            local t=research(tech)
+            local t,options=research(tech)
+            if shadow then shadow("research","TECH",options,t and t.TechnologyType,tech) end
             if t then
-                UI.RequestPlayerOperation(id,op.RESEARCH,{
+                local result=UI.RequestPlayerOperation(id,op.RESEARCH,{
                     [op.PARAM_TECH_TYPE]=t.Hash,[op.PARAM_INSERT_MODE]=op.VALUE_EXCLUSIVE})
+                if shadow then shadow("order","TECH",id,"RESEARCH",t.TechnologyType,result) end
                 event("Recherche demandee "..t.TechnologyType)
             end
         end
@@ -570,9 +590,11 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, 
                 end
             end
             local pick=strategy and choose("CIVIC",options) or options[1]
+            if shadow then shadow("research","CIVIC",options,pick and pick.label,culture) end
             if pick then
-                UI.RequestPlayerOperation(id,op.PROGRESS_CIVIC,{
+                local result=UI.RequestPlayerOperation(id,op.PROGRESS_CIVIC,{
                     [op.PARAM_CIVIC_TYPE]=pick.row.Hash,[op.PARAM_INSERT_MODE]=op.VALUE_EXCLUSIVE})
+                if shadow then shadow("order","CIVIC",id,"PROGRESS_CIVIC",pick.label,result) end
                 event("Dogme demande "..pick.label)
             end
         end
@@ -664,6 +686,7 @@ local function main(mode, expected, choice, items, lan, soloOnline, pendingCut, 
     end
     -- Première couronne uniquement. Même ordre que dans BasinV2.snapshot.
     local ring = {0, 0, 0, 0}
+    if shadow then shadow("inspect",player) end
     if Map and Map.GetAdjacentPlot and city.GetX and city.GetY then
         for direction=0,5 do
             local plot = Map.GetAdjacentPlot(city:GetX(), city:GetY(), direction)

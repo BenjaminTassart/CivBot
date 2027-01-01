@@ -16,7 +16,9 @@ echo 9. Tester le candidat de Bassin dans Civ VI, sans modifier le modele
 echo V. BASSIN V2 - calibrage sur les rapports et 256 parties hors jeu
 echo H. HYBRIDE - alterner Bassin V2 et Civ VI sur BOT jusqu'a Ctrl+C
 echo M. CONTINENTS - entrainer Bassin V2 sur 256 nouvelles cartes hors jeu
-choice /c 123456789VHM /n /m "Choix : "
+echo O. OBSERVATION - meme sauvegarde solo T1, bot actuel 2 x 60 tours, sans apprentissage
+choice /c 123456789VHMO /n /m "Choix : "
+if errorlevel 13 goto observation
 if errorlevel 12 goto continents
 if errorlevel 11 goto hybrid
 if errorlevel 10 goto bassinV2
@@ -36,6 +38,9 @@ goto done
 :live
 echo Utiliser une partie de test. Ctrl+C pour arreter.
 "%PY%" -u -m training.train --live --lan --steps 60
+goto done
+:observation
+"%PY%" -u -m training.observe
 goto done
 :continents
 "%PY%" -u -m training.continents
