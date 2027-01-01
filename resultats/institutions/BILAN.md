@@ -1,6 +1,10 @@
 # Technologies, dogmes et cartes économiques · Bilan du test
 
-**Proposition selon le protocole figé — conserver la référence.** Les règles donnent le meilleur score, mais leur débit baisse de 18,01 %. L’argmax dépasse lui aussi la limite de 10 % et les règles le surpassent sur le score. Aucune variante n’a été activée. La V1 reste désactivée.
+**Décision postérieure au test — activer les trois règles manuelles dans Bassin V2.** Après examen des résultats publiés dans le commit `9ddd861`, les technologies, les dogmes et les cartes économiques passent aux règles TDC. Cette décision **déroge au plafond de 10 % de baisse du débit**. Le débit médian mesuré sur la sélection est passé de 227,91 à 186,87 parties par minute, soit **−18,01 %**. Le gain moyen sur le test était de **+5,610 points**. Cette dérogation concerne ce choix dans le simulateur uniquement. La V1 et l’argmax restent désactivés.
+
+**Conclusion d’origine du protocole figé — conserver la référence.** Les deux variantes dépassaient la limite de débit. Aucune n’a été activée à la clôture du test. La [décision enregistrée](test/decision.json), le [protocole figé](fige.json) et les mesures restent inchangés. Dans les tableaux, « référence » désigne toujours le comportement antérieur à l’activation. Les 256 cartes ont déjà servi à la décision et ne constituent plus un test indépendant. Le [portage vers Civ VI](../../PLAN_PORTAGE_CIV_VI.md) reste soumis à accord.
+
+**Contrôle après activation.** Sur les [128 cartes de diagnostic](diagnostic/scores.csv), le réglage par défaut a reproduit chaque score de `regles_TDC` (45,399 en moyenne). Le mode historique a reproduit chaque score de `reference` (39,870). Seuls les achats, les aménagements et le commerce ont alimenté l’historique des préférences apprises dans le mode courant. Les cartes du test final n’ont pas été rejouées.
 
 ## Résultats sur les 256 cartes réservées
 

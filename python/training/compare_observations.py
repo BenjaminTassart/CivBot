@@ -23,7 +23,8 @@ TRAIN_SEED, TEST_SEED = 731745, 20261231
 
 
 def train(source, version, games, folder):
-    env = DummyVecEnv([lambda: BasinV2Env(TURNS, {"economy": PROFILE}, version=version)] * BATCH)
+    env = DummyVecEnv([lambda: BasinV2Env(TURNS, {"economy": PROFILE}, version=version,
+                                        manual_institutions=False)] * BATCH)
     try:
         # Mêmes poids de départ et optimiseur neuf dans les deux bras.
         model = empire_model(None, env, TURNS, TRAIN_SEED)

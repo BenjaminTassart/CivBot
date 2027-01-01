@@ -8,32 +8,19 @@ import torch
 
 from env.bassin_v2 import BasinV2
 from env.civ6_env import Civ6Env
+from env.manual import PRIORITIES, priority_choice as manual
 from env.observations import V2
-from training.benchmark import PROFILE, RESEARCH
+from training.benchmark import PROFILE
 from training.train_secondary import ScheduledEnv, TURNS
 
 
 FAMILIES = {"T": "TECH", "D": "CIVIC", "C": "SLOT_ECONOMIC"}
 COMBOS = tuple("".join(c) for n in (1, 2, 3) for c in combinations(FAMILIES, n))
-PRIORITIES = {
-    **RESEARCH,
-    "SLOT_ECONOMIC_EXPAND": ("POLICY_COLONIZATION", "POLICY_URBAN_PLANNING"),
-    "SLOT_ECONOMIC_WORK": ("POLICY_ILKUM", "POLICY_URBAN_PLANNING"),
-    "SLOT_ECONOMIC_BASE": ("POLICY_URBAN_PLANNING",),
-}
 
 
 def variants(combo=None):
     return ["reference"] + [f"{mode}_{c}" for c in ((combo,) if combo else COMBOS)
                             for mode in ("regles", "argmax")]
-
-
-def manual(labels, priorities):
-    """Le premier élément peut être une priorité explicite et non un repli."""
-    for name in priorities:
-        if name in labels:
-            return labels.index(name), False
-    return 0, True
 
 
 def selection(rows):
@@ -51,7 +38,8 @@ def selection(rows):
 class StudyWorld(BasinV2):
     """Le pilote habituel reste intact. Les décisions en cours sont suivies par partie."""
     def __init__(self, ppo, variant):
-        super().__init__(TURNS, {"economy": PROFILE})
+        # L’expérience décide elle-même quelles familles restent au tirage.
+        super().__init__(TURNS, {"economy": PROFILE}, manual_institutions=False)
         self.preferences = ppo.preferences
         self.mode, _, self.combo = variant.partition("_")
         if variant not in variants():

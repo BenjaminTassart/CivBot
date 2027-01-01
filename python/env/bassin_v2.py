@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from env.bassin import Basin, BasinEnv, Town, PROJECTS, DISTRICTS, REQUIRES, GATES
 from env.civ6_env import Civ6Env, EMPIRE_ITEMS, YIELDS
-from env.manual import productions_and_sites
+from env.manual import PRIORITIES, first_legal, productions_and_sites
 from env.observations import V2
 from env.valley import Valley
 from env.continents import Continents
@@ -55,11 +55,20 @@ class Trip:
 
 
 class BasinV2(Basin):
-    def __init__(self,horizon,profile=None):
+    def __init__(self,horizon,profile=None,*,manual_institutions=True):
         super().__init__(horizon)
         self.settings=profile or {"economy":6}
         self.profile=self.settings
         self.secondary=productions_and_sites
+        self.manual_institutions=manual_institutions
+
+    def choose(self,group,labels,priors):
+        if not self.manual_institutions or group not in PRIORITIES or len(labels)==1:
+            return super().choose(group,labels,priors)
+        # Comme dans regles_TDC, préserver le flux aléatoire des autres familles
+        # sans attribuer un gradient de politique à une décision imposée.
+        self.rng.random()
+        return first_legal(labels,PRIORITIES[group])
 
     def start(self,rng):
         self.rng=np.random.default_rng(int(rng.integers(2**32)))
@@ -616,8 +625,9 @@ class BasinV2(Basin):
 
 
 class BasinV2Env(BasinEnv):
-    def __init__(self,horizon=60,profile=None,*,version=V2):
-        Civ6Env.__init__(self,BasinV2(horizon,profile),empire=True,version=version)
+    def __init__(self,horizon=60,profile=None,*,version=V2,manual_institutions=True):
+        driver=BasinV2(horizon,profile,manual_institutions=manual_institutions)
+        Civ6Env.__init__(self,driver,empire=True,version=version)
 
     def step(self,action):
         result=super().step(action)

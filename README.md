@@ -42,7 +42,7 @@ Consulter le [résumé statistique](resultats/lot4/resume.csv), les [scores par 
 
 - Les villes secondaires privilégient un colon légal jusqu’au tour 38 inclus si l’empire compte moins de six villes. Elles suivent ensuite la liste de priorités du témoin du lot 5, en commençant par le négociant, le grenier et le bâtisseur.
 - Chaque colon, même produit dans la capitale, vise le site légal le mieux noté par le simulateur. En cas d’égalité, le premier site proposé est retenu.
-- Les choix imposés par ces règles ne servent pas à mettre à jour les préférences apprises. La production de la capitale et les six autres familles gardent leur fonctionnement. Le simulateur abstrait du mode 8 et les commandes envoyées à Civ VI restent inchangés.
+- Les choix imposés par ces règles ne servent pas à mettre à jour les préférences apprises. La production de la capitale reste pilotée par le PPO. Le simulateur abstrait du mode 8 et les commandes envoyées à Civ VI restent inchangés.
 
 Les comparaisons historiques des lots 3 à 5 conservent leurs témoins d’origine. Dans ces résultats, `actuel` désigne le tirage antérieur au changement.
 
@@ -58,7 +58,11 @@ Chaque graine produit un seul état final après 128 lots de 16 parties. La cour
 
 ### Comparaison hors jeu des technologies, dogmes et cartes économiques
 
-Le [protocole approuvé](PLAN_TECHNOLOGIES_DOGMES_CARTES.md) utilise les règles de production et de fondation actives dans les trois groupes comparés. L’expérience reste isolée des parties courantes. Elle ne modifie aucun modèle et n’active aucune variante.
+**Réglage actuel de Bassin V2.** Les simulations courantes, y compris les lots de 16 parties, utilisent aussi les [priorités manuelles](python/env/manual.py) pour les technologies, les dogmes et les cartes économiques. Ce choix, pris après le test, accepte une baisse de débit mesurée de **18,01 %** pour un plafond initial de **10 %**. Les achats, les aménagements et les routes commerciales conservent leurs tirages. La V1 et l’argmax restent désactivés.
+
+Les recherches en cours se poursuivent. La prochaine technologie ou le prochain dogme suit la première priorité légale. Pour une carte économique, un colon en chantier donne la priorité à Colonisation, sinon un bâtisseur donne la priorité à Ilkum. Planification urbaine vient ensuite. Si aucune priorité ne convient, le premier choix légal est retenu. Ces décisions n’alimentent pas le gradient des préférences.
+
+Le [protocole approuvé](PLAN_TECHNOLOGIES_DOGMES_CARTES.md) et ses témoins restent historiques. Le commit `9ddd861` contient le code correspondant aux empreintes du test. Le [plan de portage vers Civ VI](PLAN_PORTAGE_CIV_VI.md) couvre les cinq familles et les journaux de comparaison. Aucune modification du jeu n’est incluse.
 
 Le programme `training.institution_measurements` sépare le diagnostic, la sélection, le gel après chronométrage et le test unique. Le [protocole figé](resultats/institutions/fige.json) identifie les données et le code vérifiés avant le test. Consulter le [bilan](resultats/institutions/BILAN.md) pour les résultats, sans relancer les simulations.
 

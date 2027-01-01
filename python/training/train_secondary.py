@@ -39,7 +39,7 @@ def capital():
 class ScheduledEnv(BasinV2Env):
     """Le reset automatique de DummyVecEnv prépare le départ du lot suivant."""
     def __init__(self, ppo, seeds, choice):
-        super().__init__(TURNS, profile={"economy": PROFILE}, version=V2)
+        super().__init__(TURNS, profile={"economy": PROFILE}, version=V2, manual_institutions=False)
         self.driver.preferences = ppo.preferences
         self.driver.secondary = choice
         self.seeds = seeds

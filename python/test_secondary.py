@@ -52,8 +52,8 @@ class SecondaryTest(unittest.TestCase):
         world.secondary_choice(*args)
         self.assertEqual([d["group"] for d in world.decisions], ["SITE"])
 
-    def test_capital_and_other_families_still_use_their_own_policies(self):
-        env = BasinV2Env()
+    def test_capital_and_other_families_in_lot5_reference(self):
+        env = BasinV2Env(manual_institutions=False)
         self.addCleanup(env.close)
         for seed in (103, 104):
             env.reset(seed=seed)

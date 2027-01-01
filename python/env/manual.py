@@ -1,8 +1,30 @@
-"""Règles de production et de fondation communes à Bassin V2 et aux témoins."""
+"""Règles communes à Bassin V2 et aux témoins expérimentaux."""
+
+
+RESEARCH = {
+    "TECH": ("TECH_POTTERY", "TECH_MINING", "TECH_WRITING", "TECH_CURRENCY",
+             "TECH_ANIMAL_HUSBANDRY", "TECH_IRRIGATION", "TECH_APPRENTICESHIP"),
+    "CIVIC": ("CIVIC_CODE_OF_LAWS", "CIVIC_FOREIGN_TRADE", "CIVIC_EARLY_EMPIRE",
+              "CIVIC_CRAFTSMANSHIP", "CIVIC_STATE_WORKFORCE", "CIVIC_POLITICAL_PHILOSOPHY"),
+}
+PRIORITIES = {
+    **RESEARCH,
+    "SLOT_ECONOMIC_EXPAND": ("POLICY_COLONIZATION", "POLICY_URBAN_PLANNING"),
+    "SLOT_ECONOMIC_WORK": ("POLICY_ILKUM", "POLICY_URBAN_PLANNING"),
+    "SLOT_ECONOMIC_BASE": ("POLICY_URBAN_PLANNING",),
+}
+
+
+def priority_choice(labels, priorities):
+    """Renvoie l’indice et indique si aucune priorité explicite ne convenait."""
+    for name in priorities:
+        if name in labels:
+            return labels.index(name), False
+    return 0, True
 
 
 def first_legal(labels, priorities):
-    return next((labels.index(item) for item in priorities if item in labels), 0)
+    return priority_choice(labels, priorities)[0]
 
 
 def production(labels, turn, cities):

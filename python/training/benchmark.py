@@ -12,7 +12,7 @@ from sb3_contrib import MaskablePPO
 from env.bassin_v2 import BasinV2Env
 from env.civ6_env import EMPIRE_ITEMS
 from env.economic_score import OBJECTIVE
-from env.manual import first_legal, manual_index, production
+from env.manual import PRIORITIES, RESEARCH, first_legal, manual_index, production
 from env.observations import V2
 from training.strategy import observation_version
 
@@ -20,30 +20,20 @@ from training.strategy import observation_version
 POLICIES = ("hasard", "regles", "ppo")
 PAIRS = (("regles", "hasard"), ("ppo", "hasard"), ("ppo", "regles"))
 PROFILE = 6
-RESEARCH = {
-    "TECH": ("TECH_POTTERY", "TECH_MINING", "TECH_WRITING", "TECH_CURRENCY",
-             "TECH_ANIMAL_HUSBANDRY", "TECH_IRRIGATION", "TECH_APPRENTICESHIP"),
-    "CIVIC": ("CIVIC_CODE_OF_LAWS", "CIVIC_FOREIGN_TRADE", "CIVIC_EARLY_EMPIRE",
-              "CIVIC_CRAFTSMANSHIP", "CIVIC_STATE_WORKFORCE", "CIVIC_POLITICAL_PHILOSOPHY"),
-}
 
 
 def manual_choice(world, group, labels, priors):
     if group in ("CITY_NEW", "CITY_GROWN", "SITE"):
         return manual_index(world, group, labels, priors)
-    if group in RESEARCH:
-        return first_legal(labels, RESEARCH[group])
-    if group.startswith("SLOT_ECONOMIC_"):
-        card = {"SLOT_ECONOMIC_EXPAND": "POLICY_COLONIZATION",
-                "SLOT_ECONOMIC_WORK": "POLICY_ILKUM"}.get(group)
-        return first_legal(labels, (card, "POLICY_URBAN_PLANNING"))
+    if group in PRIORITIES:
+        return first_legal(labels, PRIORITIES[group])
     # Routes, achats et aménagements : meilleur indice fourni par Bassin.
     return int(np.argmax(priors))
 
 
 def episode(policy, model, seed, turns, *, secondary=None):
     version = observation_version(model) if policy == "ppo" else V2
-    env = BasinV2Env(turns, profile={"economy": PROFILE}, version=version)
+    env = BasinV2Env(turns, profile={"economy": PROFILE}, version=version, manual_institutions=False)
     world = env.driver
     try:
         # Les témoins historiques des lots 3 à 5 conservent leurs choix explicites.

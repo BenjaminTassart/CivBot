@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from env.bassin_v2 import BasinV2Env, CULTURE
 from training.benchmark import manual_choice
 from training.institution_measurements import (PHASES, count_fallbacks, fallback_table,
                                                 measure, summary)
@@ -20,6 +21,80 @@ class InstitutionsTest(unittest.TestCase):
         world = StudyWorld(SimpleNamespace(preferences={}), variant)
         world.start(np.random.default_rng(42))
         return world
+
+    def test_default_matches_frozen_priorities_without_training_on_them(self):
+        path = Path(__file__).resolve().parents[1]/"resultats/institutions/fige.json"
+        frozen_lists = json.loads(path.read_text(encoding="utf-8"))["priorites"]
+        self.assertEqual(frozen_lists, {k: list(v) for k, v in PRIORITIES.items()})
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        env.reset(seed=42)
+        w = env.driver
+        for group, priorities in frozen_lists.items():
+            w.preferences[group+"_X"] = 100.
+            for i, wanted in enumerate(priorities):
+                labels = ["X", *reversed(priorities[i:])]
+                self.assertEqual(labels[w.choose(group, labels, [0.]*len(labels))], wanted)
+            self.assertEqual(w.choose(group, ["Y", "X"], [0., 10.]), 0)
+        self.assertEqual(w.decisions, [])
+        for group in ("IMPROVE", "INVEST", "TRADE"):
+            w.choose(group, ["X", "Y"], [0., 0.])
+        self.assertEqual([d["group"] for d in w.decisions], ["IMPROVE", "INVEST", "TRADE"])
+
+    def test_default_consumes_one_draw_per_free_choice_and_none_if_forced(self):
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        env.reset(seed=42)
+        w = env.driver
+        other = self.world("regles_TDC")
+        for group in PRIORITIES:
+            before = w.rng.bit_generator.state
+            self.assertEqual(w.choose(group, ["X"], [0.]), 0)
+            self.assertEqual(w.rng.bit_generator.state, before)
+            w.choose(group, ["X", "Y"], [0., 0.])
+            other.rng.random()
+            self.assertEqual(w.rng.bit_generator.state, other.rng.bit_generator.state)
+
+    def test_default_research_and_policy_contexts(self):
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        env.reset(seed=42)
+        w = env.driver
+        w.progress(w.science, "TECH", 0)
+        self.assertEqual(w.focus["TECH"], "TECH_POTTERY")
+        w.focus["TECH"] = "TECH_MINING"
+        w.progress(w.science, "TECH", 0)
+        self.assertEqual(w.focus["TECH"], "TECH_MINING")
+        w.progress(CULTURE, "CIVIC", 100)
+        w.progress(CULTURE, "CIVIC", 0)
+        self.assertEqual(w.focus["CIVIC"], "CIVIC_FOREIGN_TRADE")
+        w.known.update({"CIVIC_EARLY_EMPIRE", "CIVIC_CRAFTSMANSHIP"})
+        for job, policy in ((11, "POLICY_COLONIZATION"), (12, "POLICY_ILKUM"),
+                            (0, "POLICY_URBAN_PLANNING")):
+            w.towns[0].job = job
+            w.new_policy = True
+            w.institutions()
+            self.assertEqual(w.policy, policy)
+        self.assertEqual(w.decisions, [])
+
+    def test_default_episode_keeps_capital_action_and_only_learns_unruled_choices(self):
+        env = BasinV2Env()
+        self.addCleanup(env.close)
+        env.reset(seed=103)
+        w = env.driver
+        action = w.legal[-1]
+        with patch.object(w, "assign", wraps=w.assign) as assign:
+            _, _, _, _, info = env.step(action)
+        self.assertIs(assign.call_args_list[0].args[0], w.towns[0])
+        self.assertEqual(assign.call_args_list[0].args[1], action)
+        self.assertEqual(w.policy, "POLICY_URBAN_PLANNING")
+        for turn in range(1, env.horizon+1):
+            self.assertTrue(all(d["group"] in {"TRADE", "INVEST", "IMPROVE"}
+                                for d in info["decisions"]))
+            if turn < env.horizon:
+                _, _, _, _, info = env.step(w.legal[0])
+        self.assertIn("TECH_POTTERY", w.known)
+        self.assertIn("CIVIC_FOREIGN_TRADE", w.known)
 
     def test_explicit_first_is_not_a_fallback(self):
         for group, priorities in PRIORITIES.items():
